@@ -105,6 +105,18 @@ const git = { sha: 1, ko: 0, ecritures: 0, d: { le: '2026-12-30T18:55:56Z', vent
   await p.click('#msg button'); await attendre(() => git.d.offres.a, 'annulée'); assert.equal(git.d.offres.a.offre, 65.5); assert.deepEqual(git.d.ignorees, []);
   await supprimer(); await p.fill('#q', ''); assert(!(await titres('toutes')).includes('Évoli ★'));
 
+  // Glisser au doigt : vers la gauche supprime, un petit geste ou un défilement non
+  const doigt = await c.newCDPSession(p), glisse = async (nom, dx, dy) => {
+    const b = await p.locator('.ligne', { hasText: nom }).locator('.nom').boundingBox(), x = b.x + b.width - 20, y = b.y + 10;
+    const t = (type, i) => doigt.send('Input.dispatchTouchEvent', { type, touchPoints: i == null ? [] : [{ x: x + dx * i / 8, y: y + dy * i / 8 }] });
+    await t('touchStart', 0); for (let i = 1; i <= 8; i++) await t('touchMove', i); await t('touchEnd'); await p.waitForTimeout(350);
+  };
+  const pages = c.pages().length;
+  await glisse('Raichu', -60, 0); await glisse('Raichu', -30, 90); await glisse('Raichu', 200, 0); assert(git.d.offres.d && (await titres('toutes')).includes('Raichu'));
+  await p.evaluate(() => scrollTo(0, 0)); await glisse('Raichu', -230, 5); assert(!(await titres('toutes')).includes('Raichu')); await attendre(() => !git.d.offres.d, 'supprimée en glissant');
+  await p.click('#msg button'); await attendre(() => git.d.offres.d, 'glissement annulé'); assert.equal(git.d.offres.d.relance, jour(10));
+  assert.equal(c.pages().length, pages, 'Vinted ne s’ouvre pas en glissant');
+
   // Rien ne dépasse, tout se touche
   for (const width of [320, 390]) {
     await p.setViewportSize({ width, height: 664 });

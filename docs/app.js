@@ -142,7 +142,7 @@ function ligne([id, o]) {
   const versVinted = (classe, ...enfants) => cible ? el('a', { className: classe, href: cible, target: '_blank', rel: 'noopener' }, ...enfants) : el('button', { className: classe, onclick: () => ouvrir(id) }, ...enfants);
   const mini = versVinted(disparue(o) ? 'mini disparue' : 'mini', ...disparue(o) ? ['Annonce disparue'] : photo ? [el('img', { src: photo, alt: '', loading: 'lazy', onerror: e => e.target.remove() })] : []);
   mini.tabIndex = -1; mini.ariaHidden = 'true'; // même lien que le nom, juste à côté
-  return el('li', { className: 'ligne' },
+  return glisser(id, el('li', { className: 'ligne' },
     el('div', { className: 'gauche' }, mini, o.prix != null ? el('span', { className: 'annonce' }, 'Affiché ', el('b', { textContent: euros(o.prix) })) : ''),
     versVinted('nom', el('b', { textContent: o.article }),
       el('span', { className: 'doux petit' }, el('span', { className: 'etat ' + o.statut.split(' ').pop(), textContent: o.statut }), [o.vendeur, joli(o.evt)].filter(Boolean).join(' · ')),
@@ -152,7 +152,42 @@ function ligne([id, o]) {
     el('div', { className: 'bas-ligne' },
       r ? el('button', { className: 'leger', textContent: '+30 jours', onclick: () => repousser(id) }) : '',
       el('button', { className: 'leger', textContent: 'Modifier', onclick: () => ouvrir(id) }),
-      r ? el('span', { className: 'petit ' + (due(o) ? 'due' : 'doux'), textContent: (due(o) ? 'Depuis le ' : 'Relance le ') + joli(r) }) : ''));
+      r ? el('span', { className: 'petit ' + (due(o) ? 'due' : 'doux'), textContent: (due(o) ? 'Depuis le ' : 'Relance le ') + joli(r) }) : '')));
+}
+function supprimer(id) {
+  const avant = donnees.offres[id];
+  if (!avant) return;
+  changer(id, null);
+  dire('Offre supprimée', 6000, ['Annuler', () => changer(id, avant)]);
+}
+// Au doigt, glisser une offre vers la gauche la supprime ; relâchée avant le rouge, elle revient
+function glisser(id, li) {
+  let x = null, y, dx, tire = false;
+  const assez = () => dx < -Math.min(150, li.offsetWidth * .4);
+  li.onpointerdown = e => { tire = false; if (e.pointerType !== 'mouse' && e.isPrimary) { x = e.clientX; y = e.clientY; dx = 0; } };
+  li.onpointermove = e => {
+    if (x === null || !e.isPrimary) return;
+    dx = Math.min(0, e.clientX - x);
+    const dy = Math.abs(e.clientY - y);
+    if (!tire) {
+      if (dy > 8 && dy >= -dx) x = null; // il fait défiler la page
+      if (x === null || dx > -8) return;
+      tire = true; li.classList.add('tire');
+    }
+    li.classList.toggle('pret', assez());
+    li.style.transform = `translateX(${dx}px)`;
+  };
+  li.onpointerup = li.onpointercancel = async e => {
+    if (x === null || !e.isPrimary) return;
+    x = null;
+    if (!tire) return;
+    const adieu = e.type === 'pointerup' && assez();
+    if (!calme.matches) await li.animate([{}, { transform: `translateX(${adieu ? '-100vw' : 0})` }], { duration: 200, easing: 'ease-out' }).finished.catch(() => {});
+    li.style.transform = ''; li.classList.remove('tire', 'pret');
+    if (adieu) supprimer(id);
+  };
+  li.addEventListener('click', e => { if (tire && e.detail) { e.preventDefault(); e.stopPropagation(); } }, true); // la fin du geste n'ouvre pas Vinted
+  return li;
 }
 const TRIS = { anciennes: 'Plus anciennes', recentes: 'Plus récentes', moins: 'Moins chères', plus: 'Plus chères' };
 let tri = reprendre('tri', '');
@@ -210,11 +245,8 @@ function ouvrir(id) {
   fiche.showModal(); fiche.scrollTop = 0;
 }
 $('supprimer').onclick = () => {
-  const id = ouverteId, avant = donnees.offres[id];
   replier();
-  if (!avant) return;
-  changer(id, null);
-  dire('Offre supprimée', 6000, ['Annuler', () => changer(id, avant)]);
+  supprimer(ouverteId);
 };
 // Un lien collé depuis Vinted donne aussi le nom de la carte
 $('lien').oninput = () => {
