@@ -247,9 +247,9 @@ def verifie(data, reponse=reponse, pause=4, maxi=8):
     Vinted refuse au-delà d'une quinzaine de demandes : quelques-unes par jour, et on arrête s'il dit non."""
     jour = dt.date.today()
     semaine = (jour - dt.timedelta(days=7)).isoformat()
-    def rang(o):  # d'abord celles dont la photo a disparu, puis les moins récemment testées ; les disparues en dernier
+    def rang(o):  # d'abord celles dont la photo a disparu, puis les moins récemment testées, les plus vieilles offres devant ; les disparues en dernier
         suspecte = not o.get('disparue') and o.get('teste', '') < semaine and o.get('photo') and reponse(o['photo']) in (404, 410)
-        return o.get('disparue', False), not suspecte, o.get('teste', '')
+        return o.get('disparue', False), not suspecte, o.get('teste', ''), o['evt']
     L = [o for o in data['offres'].values() if o['statut'] not in FINIES and '/items/' in o.get('lien', '')]
     for o in sorted(L, key=rang)[:maxi]:
         c = reponse(o['lien'])

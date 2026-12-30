@@ -106,7 +106,7 @@ def test_annonces_disparues():
         vus.clear()
         return lambda x: vus.append(x) or codes[x]
     f = lambda n, statut='refusée', **k: fiche(n, 'v', statut, lien=u + n, photo='p' + n, **k)
-    d = {'offres': {n: f(n) for n in '1234'} | {'5': f('5', 'achetée'), '6': fiche('6', 'v')}}
+    d = {'offres': {'4': f('4') | {'evt': '2026-11-21'}} | {n: f(n) for n in '123'} | {'5': f('5', 'achetée'), '6': fiche('6', 'v')}}
     codes = {'p1': 200, 'p2': 200, 'p3': 404, 'p4': 200, u + '1': 0, u + '2': 200, u + '3': 404, u + '4': 200}
     assert sync.verifie(d, rep(codes), 0, 3) == 1
     assert vus[4:] == [u + '3', u + '1', u + '2']  # photo disparue d'abord, achetée et sans lien jamais, 3 au plus
