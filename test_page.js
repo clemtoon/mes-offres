@@ -49,13 +49,13 @@ const git = { sha: 1, ko: 0, ecritures: 0, d: { le: '2026-12-30T18:55:56Z', vent
   await p.getByText('Mot de passe incorrect').waitFor(); assert(await p.locator('nav').isHidden());
   await p.fill('#mdp', 'un-mot-de-passe-de-test'); await p.click('#connecter');
   const total = n => p.waitForFunction(n => document.getElementById('total').textContent === n, n);
-  await total('1');
+  await total('1'); assert(await p.locator('#vue-toutes').isVisible(), 'toutes les offres d’abord');
 
   // Sans clé : on lit, et la première modification demande la clé sans rien perdre
-  await p.evaluate(() => localStorage.setItem('offres:cle', 'null')); await p.reload(); await total('1');
+  await p.evaluate(() => localStorage.setItem('offres:cle', 'null')); await p.reload(); await total('1'); await p.click('#onglet-relancer');
   await p.click('text=+30 jours'); await p.getByText('colle aussi ta clé').waitFor(); assert.equal(git.ecritures, 0);
   await p.fill('#cle', 'bonne'); await p.click('#connecter'); await attendre(() => git.d.offres.a.relance === jour(30), 'envoyée une fois la clé donnée');
-  git.d.offres.a.relance = ''; git.sha = 50; await p.reload(); await total('1');
+  git.d.offres.a.relance = ''; git.sha = 50; await p.reload(); await total('1'); await p.click('#onglet-relancer');
 
   await total('1'); assert.deepEqual(await titres('relancer'), ['Évoli ★']);
   await p.click('#vue-relancer .actives'); await total('2'); assert.equal(await p.locator('.disparue').first().innerText(), 'Annonce disparue');
@@ -90,8 +90,10 @@ const git = { sha: 1, ko: 0, ecritures: 0, d: { le: '2026-12-30T18:55:56Z', vent
   const ajout = Object.values(git.d.offres).find(x => x.lien.endsWith('/77'));
   assert.equal(ajout.statut, 'en attente'); assert.equal(ajout.prix, null); assert.equal(ajout.mail, '');
 
-  // Trier
+  // Trier : par défaut la dernière reçue d'abord, même à date égale
   await p.click('#onglet-toutes'); await p.click('#filtres >> text=Toutes');
+  git.d.offres.n.mail = 'ff'; git.d.offres.m = o('Encore après', 'refusée', jour(0), { mail: 'ff1' }); git.sha += 9; await p.reload(); await p.click('#filtres >> text=Toutes');
+  await p.locator('text=Encore après').waitFor(); assert.deepEqual((await titres('toutes')).slice(0, 3), ['dracaufeu 4 102', 'Encore après', 'Nouveau par mail']);
   await p.selectOption('#tri-toutes', 'plus'); assert.deepEqual((await titres('toutes')).slice(0, 2), ['Mew', 'Évoli ★']);
   await p.selectOption('#tri-toutes', 'moins'); assert.deepEqual((await titres('toutes')).slice(0, 2), ['Évoli ★', 'Mew']);
   await p.selectOption('#tri-toutes', 'anciennes'); assert.equal((await titres('toutes'))[0], 'Raichu');

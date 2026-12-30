@@ -164,13 +164,14 @@ for (const vue in tri) {
 }
 function trier(vue, date) {
   const t = tri[vue], sens = t === 'recentes' || t === 'plus' ? -1 : 1, prix = o => lesMontants(o)[0]?.[1];
-  if (t === 'anciennes' || t === 'recentes') return ([, a], [, b]) => sens * date(a).localeCompare(date(b));
+  // Le même jour, l'identifiant du mail donne l'ordre d'arrivée ; une offre ajoutée à la main passe pour la dernière
+  if (t === 'anciennes' || t === 'recentes') return ([, a], [, b]) => sens * (date(a).localeCompare(date(b)) || (a.mail || 'z').localeCompare(b.mail || 'z'));
   return ([, a], [, b]) => (prix(a) == null) - (prix(b) == null) || sens * (prix(a) - prix(b)) || 0; // sans montant : à la fin
 }
 function dessiner() {
   const L = Object.entries(donnees.offres), V = L.filter(([, o]) => visible(o)), D = V.filter(([, o]) => due(o)).sort(trier('relancer', relance));
   $('total').textContent = $('nb').textContent = D.length; $('nb').hidden = !D.length;
-  $('compte').textContent = `offre${D.length > 1 ? 's' : ''} sur ${V.filter(([, o]) => ouverte(o)).length} en cours`;
+  $('compte').textContent = `sans nouvelles depuis 30 jours ou plus, sur ${V.filter(([, o]) => ouverte(o)).length} en cours`;
   const lu = new Date(donnees.le);
   $('lu').textContent = isNaN(lu) ? '' : 'Dernier mail Vinted lu : ' + lu.toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
   $('liste-relancer').replaceChildren(...D.map(ligne));
