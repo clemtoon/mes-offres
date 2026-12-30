@@ -233,33 +233,52 @@ def synchronise(gmail, data):
         data['le'] = max(m[1] for m in M).astimezone(dt.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
     return dict(mails=len(M), changements=change, photos=recuperes, inconnus=inconnus)
 
+def prix_annonce(page):
+    """Le prix en euros de la fiche produit (JSON-LD) d'une annonce, ou None. Les articles similaires n'y sont pas."""
+    for bloc in re.findall(r'<script[^>]*application/ld\+json[^>]*>(.*?)</script>', page, re.S):
+        try:
+            d = json.loads(bloc)
+            for p in d if isinstance(d, list) else [d]:
+                if p.get('@type') == 'Product' and p['offers']['priceCurrency'] == 'EUR' and float(p['offers']['price']) > 0:
+                    return float(p['offers']['price'])
+        except (ValueError, KeyError, TypeError, AttributeError):
+            pass
+
 def reponse(url):
+    """(code, contenu) ; code 0 si le réseau a lâché."""
     try:
         with urllib.request.urlopen(urllib.request.Request(url, headers={'User-Agent': 'suivi-personnel/1.0'}), timeout=15) as r:
-            return r.status
+            return r.status, r.read().decode('utf-8', 'replace')
     except urllib.error.HTTPError as e:
-        return e.code
+        return e.code, ''
     except (OSError, http.client.HTTPException):
-        return 0
+        return 0, ''
 
 def verifie(data, reponse=reponse, pause=4, maxi=8):
-    """Marque les offres en cours dont l'annonce n'existe plus.
+    """Marque les offres en cours dont l'annonce n'existe plus, et relève le prix affiché des autres.
     Vinted refuse au-delà d'une quinzaine de demandes : quelques-unes par jour, et on arrête s'il dit non."""
     jour = dt.date.today()
     semaine = (jour - dt.timedelta(days=7)).isoformat()
-    def rang(o):  # d'abord celles dont la photo a disparu, puis les moins récemment testées, les plus vieilles offres devant ; les disparues en dernier
-        suspecte = not o.get('disparue') and o.get('teste', '') < semaine and o.get('photo') and reponse(o['photo']) in (404, 410)
-        return o.get('disparue', False), not suspecte, o.get('teste', ''), o['evt']
+    def rang(o):  # d'abord celles dont la photo a disparu, puis les moins récemment testées, sans prix et plus vieilles offres devant ; les disparues en dernier
+        suspecte = not o.get('disparue') and o.get('teste', '') < semaine and o.get('photo') and reponse(o['photo'])[0] in (404, 410)
+        return o.get('disparue', False), not suspecte, o.get('teste', ''), o['prix'] is not None, o['evt']
     L = [o for o in data['offres'].values() if o['statut'] not in FINIES and '/items/' in o.get('lien', '')]
+    vues = lus = 0
     for o in sorted(L, key=rang)[:maxi]:
-        c = reponse(o['lien'])
+        c, page = reponse(o['lien'])
         if c in (403, 429):
             print('::warning::Vinted refuse la vérification des annonces, arrêtée pour aujourd’hui')
             break
         if c in (200, 404, 410):
             o['teste'] = jour.isoformat()
             o['disparue'] = c != 200
+        if c == 200:
+            vues += 1
+            if prix := prix_annonce(page):
+                lus += 1
+                o['prix'] = prix
         time.sleep(pause)
+    print(f'{vues} annonces ouvertes, {lus} prix lus')
     return sum(o.get('disparue', False) for o in data['offres'].values())
 
 if __name__ == '__main__':

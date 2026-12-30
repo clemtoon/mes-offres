@@ -100,16 +100,25 @@ def test_supprimee():
     sync.synchronise(sync.Gmail('x', 'abcdefgh'), d)
     assert d['offres']['2']['statut'] == 'refusée'
 
+PAGE = '<script type="application/ld+json">{"@type": "BreadcrumbList"}</script><script type="application/ld+json">{cassé</script>' \
+       '<script data-x="1" type="application/ld+json">{"@type":"Product","name":"A","offers":{"@type":"Offer","priceCurrency":"EUR","price":"128.99"}}</script>'
+
+def test_prix_annonce():
+    assert sync.prix_annonce(PAGE) == 128.99
+    assert sync.prix_annonce(PAGE.replace('EUR', 'PLN')) is None and sync.prix_annonce(PAGE.replace('128.99', '0')) is None
+    assert sync.prix_annonce('<p>12,00 €</p>') is None
+
 def test_annonces_disparues():
     u, vus = 'https://www.vinted.fr/items/', []
     def rep(codes):
         vus.clear()
-        return lambda x: vus.append(x) or codes[x]
+        return lambda x: vus.append(x) or (codes[x], PAGE if '/items/' in x else '')
     f = lambda n, statut='refusée', **k: fiche(n, 'v', statut, lien=u + n, photo='p' + n, **k)
     d = {'offres': {'4': f('4') | {'evt': '2026-11-21'}} | {n: f(n) for n in '123'} | {'5': f('5', 'achetée'), '6': fiche('6', 'v')}}
     codes = {'p1': 200, 'p2': 200, 'p3': 404, 'p4': 200, u + '1': 0, u + '2': 200, u + '3': 404, u + '4': 200}
     assert sync.verifie(d, rep(codes), 0, 3) == 1
     assert vus[4:] == [u + '3', u + '1', u + '2']  # photo disparue d'abord, achetée et sans lien jamais, 3 au plus
+    assert [d['offres'][n]['prix'] for n in '1234'] == [None, 128.99, None, None]
     assert d['offres']['3']['disparue'] and 'teste' not in d['offres']['1'] and not d['offres']['2']['disparue']
     codes[u + '1'] = 403
     with contextlib.redirect_stdout(None):  # sinon GitHub prendrait l'avertissement pour un vrai
