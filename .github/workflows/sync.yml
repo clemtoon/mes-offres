@@ -1,0 +1,37 @@
+name: Lire les mails Vinted
+
+on:
+  schedule:
+    - cron: '39 5 * * *'  # UTC : 6h39 à Paris l'hiver, 7h39 l'été
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency: sync
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - run: pip install cryptography==50.0.1
+      - run: python3 test_sync.py
+      - name: Lire Gmail
+        env:
+          GMAIL_USER: ${{ secrets.GMAIL_USER }}
+          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+          MOT_DE_PASSE: ${{ secrets.MOT_DE_PASSE }}
+        run: |
+          : "${GMAIL_USER:?secret GMAIL_USER manquant}" "${GMAIL_APP_PASSWORD:?secret GMAIL_APP_PASSWORD manquant}" "${MOT_DE_PASSE:?secret MOT_DE_PASSE manquant}"
+          python3 sync.py
+      - name: Enregistrer les changements
+        # shortcut: si la page écrit pendant cette minute-là, le push échoue et le passage suivant reprend au même mail
+        run: |
+          git diff --quiet offres.chiffre && exit 0
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Met à jour les offres' offres.chiffre
+          git pull --rebase
+          git push

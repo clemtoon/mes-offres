@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self'; connect-src https://api.github.com">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Mes offres">
+<meta name="theme-color" content="#fdfcfd">
+<meta name="robots" content="noindex">
+<title>Mes offres</title>
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@400..900&family=Unbounded:wght@700&display=swap">
+<link rel="stylesheet" href="style.css">
+<script src="nuit.js"></script>
+</head>
+<body class="dehors">
+<main id="connexion"><form id="connexion-form">
+  <h1>Mes offres</h1>
+  <p>Une seule fois, ça reste sur ce téléphone. La clé GitHub sert seulement à modifier.</p>
+  <input id="mdp" type="password" placeholder="Mot de passe des offres" aria-label="Mot de passe des offres" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" required>
+  <input id="cle" type="password" placeholder="Clé GitHub, pour modifier" aria-label="Clé GitHub" autocomplete="current-password" autocapitalize="none" autocorrect="off" spellcheck="false">
+  <button class="plein" id="connecter">Ouvrir</button>
+  <p id="connexion-erreur" class="alerte" role="alert"></p>
+  <details><summary>Créer la clé GitHub</summary><ol>
+    <li>Ouvre <a href="https://github.com/settings/personal-access-tokens/new?name=Mes+offres&amp;description=Page+de+suivi+des+offres&amp;expires_in=366&amp;contents=write" target="_blank" rel="noopener">ce formulaire prérempli</a>.</li>
+    <li>Dans «&nbsp;Repository access&nbsp;», choisis «&nbsp;Only select repositories&nbsp;», puis <b class="depot"></b>.</li>
+    <li>Touche «&nbsp;Generate token&nbsp;», copie la clé et colle-la ici.</li>
+  </ol></details>
+</form></main>
+
+<main id="vue-relancer">
+  <header class="champ"><div class="haut"><h1>À relancer</h1></div>
+    <div class="geant" id="total">0</div><span class="doux" id="compte"></span><br><span class="doux petit" id="lu" role="status"></span></header>
+  <div class="corps"><ul id="liste-relancer"></ul></div>
+  <div class="vide" id="rien" hidden><h2>Rien à relancer</h2><span class="doux" id="prochaine"></span></div>
+</main>
+
+<main id="vue-toutes" hidden>
+  <header class="champ"><div class="haut"><h1>Mes offres</h1></div>
+    <div class="recherche">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+      <input id="q" type="search" placeholder="Carte ou vendeur" autocomplete="off" autocorrect="off" aria-label="Chercher une carte ou un vendeur" enterkeyhint="search">
+      <button id="effacer" type="button" aria-label="Effacer la recherche"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+    </div>
+    <div class="segments" id="filtres" role="group" aria-label="Filtrer"><button data-f="cours" aria-pressed="true">En cours</button><button data-f="achetees" aria-pressed="false">Achetées</button><button data-f="toutes" aria-pressed="false">Toutes</button></div>
+  </header>
+  <div class="corps"><p class="doux petit" id="nombre" role="status"></p><ul id="liste-toutes"></ul>
+    <button class="lien" id="oublier">Oublier la clé et le mot de passe</button></div>
+</main>
+
+<nav aria-label="Navigation">
+  <button id="onglet-relancer" aria-current="page"><span class="icone"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span id="nb" hidden></span></span>À relancer</button>
+  <button id="onglet-toutes"><span class="icone"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="3" width="12" height="16" rx="2"/><path d="M4 7v12a2 2 0 0 0 2 2h9"/></svg></span>Mes offres</button>
+  <button id="onglet-ajout"><span class="icone"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span>Ajouter</button>
+</nav>
+
+<dialog id="fiche" aria-labelledby="fiche-titre"><button type="button" class="rond croix" aria-label="Fermer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button><form id="fiche-form">
+  <h2 id="fiche-titre" tabindex="-1" autofocus></h2>
+  <label>Lien Vinted<input id="lien" inputmode="url" autocomplete="off" placeholder="Colle le lien de l’annonce"></label>
+  <label>Carte<input id="article" autocomplete="off" required></label>
+  <div class="deux"><label>Vendeur<input id="vendeur" autocomplete="off" autocapitalize="none" autocorrect="off"></label><label>Statut<select id="statut"></select></label></div>
+  <div class="trois"><label>Ton offre €<input id="offre" inputmode="decimal" autocomplete="off"></label><label>Contre-offre €<input id="contre" inputmode="decimal" autocomplete="off"></label><label>Affiché €<input id="prix" inputmode="decimal" autocomplete="off"></label></div>
+  <div class="deux"><label>Dernière réponse<input id="evt" type="date" required></label><label>Relancer le<input id="relance" type="date"></label></div>
+  <label>Note<input id="note" autocomplete="off"></label>
+  <p id="fiche-erreur" class="alerte" role="alert"></p>
+  <button class="plein">Enregistrer</button>
+  <a class="lien" id="mail" target="_blank" rel="noopener">Voir le mail</a>
+</form></dialog>
+<div id="msg" role="alert"></div>
+<script src="app.js"></script>
+</body>
+</html>
