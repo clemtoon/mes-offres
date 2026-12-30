@@ -242,21 +242,25 @@ def reponse(url):
     except (OSError, http.client.HTTPException):
         return 0
 
-def verifie(data, reponse=reponse, pause=2):
-    """Marque les offres en cours dont l'annonce n'existe plus. Doucement, et on arrête si Vinted dit non."""
-    for o in data['offres'].values():
-        if o['statut'] in FINIES or '/items/' not in o.get('lien', ''):
-            continue
+def verifie(data, reponse=reponse, pause=4, maxi=8):
+    """Marque les offres en cours dont l'annonce n'existe plus.
+    Vinted refuse au-delà d'une quinzaine de demandes : quelques-unes par jour, et on arrête s'il dit non."""
+    jour = dt.date.today()
+    semaine = (jour - dt.timedelta(days=7)).isoformat()
+    def rang(o):  # d'abord celles dont la photo a disparu, puis les moins récemment testées ; les disparues en dernier
+        suspecte = not o.get('disparue') and o.get('teste', '') < semaine and o.get('photo') and reponse(o['photo']) in (404, 410)
+        return o.get('disparue', False), not suspecte, o.get('teste', '')
+    L = [o for o in data['offres'].values() if o['statut'] not in FINIES and '/items/' in o.get('lien', '')]
+    for o in sorted(L, key=rang)[:maxi]:
         c = reponse(o['lien'])
         if c in (403, 429):
             print('::warning::Vinted refuse la vérification des annonces, arrêtée pour aujourd’hui')
             break
-        if c in (404, 410):
-            o['disparue'] = True
-        elif c == 200:
-            o.pop('disparue', None)
+        if c in (200, 404, 410):
+            o['teste'] = jour.isoformat()
+            o['disparue'] = c != 200
         time.sleep(pause)
-    return sum('disparue' in o for o in data['offres'].values())
+    return sum(o.get('disparue', False) for o in data['offres'].values())
 
 if __name__ == '__main__':
     data = charge()

@@ -101,13 +101,20 @@ def test_supprimee():
     assert d['offres']['2']['statut'] == 'refusée'
 
 def test_annonces_disparues():
-    u = 'https://www.vinted.fr/items/'
-    d = {'offres': {'a': fiche('A', 'v', lien=u + '1'), 'b': fiche('B', 'v', lien=u + '2', disparue=True), 'c': fiche('C', 'v', lien=u + '3', disparue=True),
-                    'd': fiche('D', 'v', 'achetée', lien=u + '1'), 'e': fiche('E', 'v'), 'f': fiche('F', 'v', lien=u + '4'), 'g': fiche('G', 'v', lien=u + '1')}}
+    u, vus = 'https://www.vinted.fr/items/', []
+    def rep(codes):
+        vus.clear()
+        return lambda x: vus.append(x) or codes[x]
+    f = lambda n, statut='refusée', **k: fiche(n, 'v', statut, lien=u + n, photo='p' + n, **k)
+    d = {'offres': {n: f(n) for n in '1234'} | {'5': f('5', 'achetée'), '6': fiche('6', 'v')}}
+    codes = {'p1': 200, 'p2': 200, 'p3': 404, 'p4': 200, u + '1': 0, u + '2': 200, u + '3': 404, u + '4': 200}
+    assert sync.verifie(d, rep(codes), 0, 3) == 1
+    assert vus[4:] == [u + '3', u + '1', u + '2']  # photo disparue d'abord, achetée et sans lien jamais, 3 au plus
+    assert d['offres']['3']['disparue'] and 'teste' not in d['offres']['1'] and not d['offres']['2']['disparue']
+    codes[u + '1'] = 403
     with contextlib.redirect_stdout(None):  # sinon GitHub prendrait l'avertissement pour un vrai
-        n = sync.verifie(d, lambda x: {'1': 404, '2': 200, '3': 0, '4': 403}[x[-1]], 0)
-    # c : panne, on ne change rien ; d : achetée, pas vérifiée ; g : après le refus de Vinted, on n'insiste pas
-    assert [k for k, o in d['offres'].items() if o.get('disparue')] == ['a', 'c'] and n == 2
+        sync.verifie(d, rep(codes), 0, 3)
+    assert vus[-1] == u + '1' and 'teste' not in d['offres']['4']  # premier refus : on arrête
 
 def test_remboursement_et_rien_de_neuf():
     achat = {'a': fiche('Kicklee 7/62 Holo', 'vendeur_b', 'achetée')}
