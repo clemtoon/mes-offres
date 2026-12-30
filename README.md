@@ -9,6 +9,6 @@ Les cartes Pokémon sur lesquelles j'ai fait une offre, pour les relancer plus t
 - `docs/` : la page pour téléphone, interface reprise de `listing-cartes`. Elle lit et modifie `offres.chiffre` avec le mot de passe, et une clé GitHub pour les modifications ; les deux restent sur le téléphone.
 - `test_page.js` : `node test_page.js`, avec Playwright et un faux GitHub.
 
-Dans les données, `ventes` liste mes propres annonces : Vinted envoie le même mail quand un acheteur m'y fait une offre, le script les ignore.
+`ignorees` : les annonces supprimées du suivi, une contre-offre ne les fait pas revenir. Dans les données aussi, `ventes` liste mes propres annonces : Vinted envoie le même mail quand un acheteur m'y fait une offre, le script les ignore.
 
 Ce dépôt est public (GitHub Pages gratuit) : ne jamais y mettre d'offre en clair, d'adresse mail, de clé ni de mot de passe.

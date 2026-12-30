@@ -7,20 +7,22 @@ const clair = b => JSON.parse(py('open(sync.FICHIER,"wb").write(sys.stdin.buffer
 const jour = n => { const d = new Date(Date.now() + n * 864e5); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, 0)}-${String(d.getDate()).padStart(2, 0)}`; };
 const o = (article, statut, evt, plus) => ({ article, vendeur: 'vendeur', evt, offre: null, contre: null, prix: null, statut, mail: '', note: '', lien: '', ...plus });
 const git = { sha: 1, ko: 0, ecritures: 0, d: { le: '2026-12-30T18:55:56Z', ventes: ['À moi'], offres: {
-  a: o('Évoli ★', 'refusée', jour(-40), { offre: 60, prix: 90.5, lien: 'https://www.vinted.fr/items/42', mail: 'ab12' }),
+  a: o('Évoli ★', 'refusée', jour(-40), { offre: 60, prix: 90.5, lien: 'https://www.vinted.fr/items/42', conv: 'https://www.vinted.fr/inbox/01-a', photo: 'https://images1.vinted.net/t/a.jpeg?s=1', mail: 'ab12' }),
   b: o('Mew', 'contre-offre', jour(-5), { contre: 120 }),
-  c: o('<img src=x onerror=alert(1)>', 'achetée', jour(-3), { lien: 'javascript:alert(1)' }),
+  c: o('<img src=x onerror=alert(1)>', 'achetée', jour(-3), { lien: 'javascript:alert(1)', conv: 'javascript:alert(1)', photo: 'https://mechant.test/x.png' }),
   d: o('Raichu', 'refusée', jour(-50), { relance: jour(10) }),
 } } };
 
 (async () => {
-  const nav = await chromium.launch(), c = await nav.newContext({ ...devices['iPhone 13'], locale: 'fr-FR' }), p = await c.newPage(), erreurs = [];
+  const nav = await chromium.launch(), c = await nav.newContext({ ...devices['iPhone 13'], locale: 'fr-FR' }), p = await c.newPage(), erreurs = [], vues = [];
   p.setDefaultTimeout(5000);
   p.on('pageerror', e => erreurs.push(e.message)); p.on('dialog', d => { erreurs.push('alerte'); d.dismiss(); });
   p.on('console', m => /Content Security|Refused/.test(m.text()) && erreurs.push(m.text()));
   await c.route('**/*', async r => {
     const q = r.request(), u = new URL(q.url());
     if (u.host === 'page.test') { const f = path.join(__dirname, 'docs', u.pathname.replace('/suivi/', '') || 'index.html'); return fs.existsSync(f) ? r.fulfill({ path: f }) : r.fulfill({ status: 404 }); }
+    if (u.host === 'mechant.test') erreurs.push('image étrangère');
+    if (u.host === 'images1.vinted.net') { vues.push(q.headers().referer); return r.fulfill({ path: path.join(__dirname, 'docs/apple-touch-icon.png') }); }
     if (u.host !== 'api.github.com') return r.abort();
     const rep = (status, j) => r.fulfill({ status, json: j, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' } });
     if (q.method() === 'OPTIONS') return rep(200, {});
@@ -68,7 +70,9 @@ const git = { sha: 1, ko: 0, ecritures: 0, d: { le: '2026-12-30T18:55:56Z', vent
   await p.fill('#q', 'évoli'); assert.deepEqual(await titres('toutes'), ['Évoli ★']);
 
   // Modifier : seul le champ changé part
-  await p.click('#liste-toutes .nom'); await p.fill('#offre', 'abc'); await p.click('text=Enregistrer'); await p.getByText('pas un nombre').waitFor();
+  assert.equal(await p.getAttribute('#liste-toutes a.nom', 'href'), 'https://www.vinted.fr/inbox/01-a');
+  await p.locator('#liste-toutes .mini img').evaluate(i => i.decode()); assert.equal(vues[0], undefined, 'Vinted ne sait pas d’où vient la demande');
+  await p.click('#liste-toutes >> text=Modifier'); assert.equal(await p.getAttribute('#annonce', 'href'), 'https://www.vinted.fr/items/42'); await p.fill('#offre', 'abc'); await p.click('text=Enregistrer'); await p.getByText('pas un nombre').waitFor();
   await p.fill('#offre', '65,50 €'); await p.click('text=Enregistrer'); await attendre(() => git.d.offres.a.offre === 65.5, 'offre modifiée');
   assert.equal(git.d.offres.a.mail, 'ab12');
 
@@ -81,6 +85,19 @@ const git = { sha: 1, ko: 0, ecritures: 0, d: { le: '2026-12-30T18:55:56Z', vent
   const n = git.ecritures; git.ko = 0; await p.reload(); await attendre(() => git.ecritures > n, 'envoyée');
   const ajout = Object.values(git.d.offres).find(x => x.lien.endsWith('/77'));
   assert.equal(ajout.statut, 'en attente'); assert.equal(ajout.prix, null); assert.equal(ajout.mail, '');
+
+  // Trier
+  await p.click('#onglet-toutes'); await p.click('#filtres >> text=Toutes');
+  await p.selectOption('#tri-toutes', 'plus'); assert.deepEqual((await titres('toutes')).slice(0, 2), ['Mew', 'Évoli ★']);
+  await p.selectOption('#tri-toutes', 'moins'); assert.deepEqual((await titres('toutes')).slice(0, 2), ['Évoli ★', 'Mew']);
+  await p.selectOption('#tri-toutes', 'anciennes'); assert.equal((await titres('toutes'))[0], 'Raichu');
+  await p.reload(); await p.click('#onglet-toutes'); assert.equal(await p.inputValue('#tri-toutes'), 'anciennes');
+
+  // Supprimer, annuler, supprimer pour de bon
+  const supprimer = async () => { await p.fill('#q', 'évoli'); await p.click('#liste-toutes >> text=Modifier'); await p.click('#supprimer'); await p.locator('#fiche').waitFor({ state: 'hidden' }); await attendre(() => !git.d.offres.a, 'supprimée'); };
+  await supprimer(); assert.deepEqual(git.d.ignorees, ['https://www.vinted.fr/items/42']);
+  await p.click('#msg button'); await attendre(() => git.d.offres.a, 'annulée'); assert.equal(git.d.offres.a.offre, 65.5); assert.deepEqual(git.d.ignorees, []);
+  await supprimer(); await p.fill('#q', ''); assert(!(await titres('toutes')).includes('Évoli ★'));
 
   // Rien ne dépasse, tout se touche
   for (const width of [320, 390]) {

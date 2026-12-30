@@ -17,6 +17,7 @@ const relance = o => o.relance && o.relance >= o.evt ? o.relance : RELANCES.incl
 const ouverte = o => OUVERTS.includes(o.statut);
 const due = o => ouverte(o) && !!relance(o) && relance(o) <= jour();
 const euros = n => n.toLocaleString('fr-FR', { maximumFractionDigits: 2 }) + ' €';
+const photoSure = u => /^https:\/\/images\d*\.vinted\.net\//.test(u || '') ? u : '';
 const lienSur = u => /^https:\/\/www\.vinted\.[a-z.]+\//.test(u || '') ? u : '';
 
 /* --- Données : copie sur le téléphone, puis GitHub --- */
@@ -24,14 +25,23 @@ const lienSur = u => /^https:\/\/www\.vinted\.[a-z.]+\//.test(u || '') ? u : '';
 const garder = (nom, v) => localStorage.setItem('offres:' + nom, JSON.stringify(v));
 const reprendre = (nom, defaut) => { try { return JSON.parse(localStorage.getItem('offres:' + nom)) ?? defaut; } catch { return defaut; } };
 let cle = reprendre('cle', null), mdp = reprendre('mdp', null), donnees = reprendre('donnees', { le: '', offres: {} }), sha = null;
-const attente = reprendre('attente', []); // modifications pas encore envoyées : [identifiant, champs changés]
+const attente = reprendre('attente', []); // modifications pas encore envoyées : [identifiant, champs changés, ou null pour supprimer]
 
 async function github(options) {
   const r = await fetch(FICHIER, { cache: 'no-store', signal: AbortSignal.timeout(20000), headers: { Accept: 'application/vnd.github+json', ...cle && { Authorization: 'Bearer ' + cle } }, ...options });
   if (!r.ok) throw Object.assign(new Error('GitHub ' + r.status), { code: r.status });
   return r.json();
 }
-const appliquer = ([id, champs]) => { donnees.offres[id] = { ...donnees.offres[id], ...champs }; };
+function appliquer([id, champs]) {
+  const avant = donnees.offres[id], lien = (champs ?? avant)?.lien;
+  if (!champs) {
+    delete donnees.offres[id];
+    if (lien) donnees.ignorees = [...new Set([...donnees.ignorees ?? [], lien])]; // sync.py ne la fera pas revenir pour une simple contre-offre
+  } else if (avant || champs.article) { // sinon, supprimée entre-temps depuis un autre appareil
+    donnees.offres[id] = { ...avant, ...champs };
+    if (!avant && donnees.ignorees) donnees.ignorees = donnees.ignorees.filter(l => l !== lien);
+  }
+}
 // Même format que charge() et enregistre() dans sync.py : sel (16 octets), iv (12), JSON en AES-GCM
 let sel, coffre;
 async function ouvrirCoffre(s) {
@@ -116,22 +126,41 @@ new ResizeObserver(() => placer('0s')).observe($('filtres'));
 /* --- Affichage --- */
 let filtre = 'cours';
 const FILTRES = { cours: ouverte, achetees: o => o.statut === 'achetée', toutes: () => true };
+// Sur l'étiquette, le prix le plus bas du vendeur ; à défaut, ton offre
+const lesMontants = o => [...[['Contre-offre', o.contre], ['Affiché', o.prix]].sort((a, b) => a[1] - b[1]), ['Ton offre', o.offre]].filter(m => m[1] != null);
 function ligne([id, o]) {
-  // Sur l'étiquette, le prix le plus bas du vendeur ; à défaut, ton offre
-  const montants = [...[['Contre-offre', o.contre], ['Affiché', o.prix]].sort((a, b) => a[1] - b[1]), ['Ton offre', o.offre]].filter(m => m[1] != null), r = ouverte(o) && relance(o), lien = lienSur(o.lien);
+  const montants = lesMontants(o), r = ouverte(o) && relance(o), photo = photoSure(o.photo), cible = lienSur(o.conv) || lienSur(o.lien);
+  // Toucher la photo ou le nom ouvre la conversation Vinted ; à défaut l'annonce, à défaut la fiche
+  const versVinted = (classe, ...enfants) => cible ? el('a', { className: classe, href: cible, target: '_blank', rel: 'noopener' }, ...enfants) : el('button', { className: classe, onclick: () => ouvrir(id) }, ...enfants);
+  const mini = versVinted('mini', ...photo ? [el('img', { src: photo, alt: '', loading: 'lazy', onerror: e => e.target.remove() })] : []);
+  mini.tabIndex = -1; mini.ariaHidden = 'true'; // même lien que le nom, juste à côté
   return el('li', { className: 'ligne' },
-    el('button', { className: 'nom', onclick: () => ouvrir(id) }, el('b', { textContent: o.article }),
+    mini,
+    versVinted('nom', el('b', { textContent: o.article }),
       el('span', { className: 'doux petit' }, el('span', { className: 'etat ' + o.statut.split(' ').pop(), textContent: o.statut }), [o.vendeur, joli(o.evt)].filter(Boolean).join(' · ')),
       ...montants.length > 1 ? [el('span', { className: 'doux petit', textContent: montants.slice(1).map(([n, v]) => n + ' ' + euros(v)).join(' · ') })] : [],
       ...o.note ? [el('span', { className: 'doux petit', textContent: o.note })] : []),
     montants.length ? el('div', { className: 'prix' }, el('span', { textContent: montants[0][0] }), euros(montants[0][1])) : '',
     el('div', { className: 'bas-ligne' },
-      lien ? el('a', { className: 'leger', href: lien, target: '_blank', rel: 'noopener', textContent: lien.includes('/inbox/') ? 'Conversation' : 'Vinted' }) : '',
       r ? el('button', { className: 'leger', textContent: '+30 jours', onclick: () => repousser(id) }) : '',
+      el('button', { className: 'leger', textContent: 'Modifier', onclick: () => ouvrir(id) }),
       r ? el('span', { className: 'petit ' + (due(o) ? 'due' : 'doux'), textContent: (due(o) ? 'Depuis le ' : 'Relance le ') + joli(r) }) : ''));
 }
+const TRIS = { anciennes: 'Plus anciennes', recentes: 'Plus récentes', moins: 'Moins chères', plus: 'Plus chères' };
+const tri = reprendre('tri', { relancer: 'anciennes', toutes: 'recentes' });
+for (const vue in tri) {
+  const s = $('tri-' + vue);
+  s.append(...Object.entries(TRIS).map(([value, textContent]) => el('option', { value, textContent })));
+  s.value = tri[vue];
+  s.onchange = () => { tri[vue] = s.value; garder('tri', tri); dessiner(); };
+}
+function trier(vue, date) {
+  const t = tri[vue], sens = t === 'recentes' || t === 'plus' ? -1 : 1, prix = o => lesMontants(o)[0]?.[1];
+  if (t === 'anciennes' || t === 'recentes') return ([, a], [, b]) => sens * date(a).localeCompare(date(b));
+  return ([, a], [, b]) => (prix(a) == null) - (prix(b) == null) || sens * (prix(a) - prix(b)) || 0; // sans montant : à la fin
+}
 function dessiner() {
-  const L = Object.entries(donnees.offres), D = L.filter(([, o]) => due(o)).sort(([, a], [, b]) => relance(a).localeCompare(relance(b)));
+  const L = Object.entries(donnees.offres), D = L.filter(([, o]) => due(o)).sort(trier('relancer', relance));
   $('total').textContent = $('nb').textContent = D.length; $('nb').hidden = !D.length;
   $('compte').textContent = `offre${D.length > 1 ? 's' : ''} sur ${L.filter(([, o]) => ouverte(o)).length} en cours`;
   const lu = new Date(donnees.le);
@@ -141,7 +170,7 @@ function dessiner() {
   const suite = L.filter(([, o]) => ouverte(o) && relance(o)).map(([, o]) => relance(o)).sort()[0];
   $('prochaine').textContent = suite ? 'Prochaine relance le ' + joli(suite) + '.' : '';
   const q = $('q').value.trim().toLowerCase();
-  const T = L.filter(([, o]) => q ? (o.article + ' ' + o.vendeur).toLowerCase().includes(q) : FILTRES[filtre](o)).sort(([, a], [, b]) => b.evt.localeCompare(a.evt));
+  const T = L.filter(([, o]) => q ? (o.article + ' ' + o.vendeur).toLowerCase().includes(q) : FILTRES[filtre](o)).sort(trier('toutes', o => o.evt));
   $('nombre').textContent = T.length ? `${T.length} offre${T.length > 1 ? 's' : ''}` : q ? 'Aucune carte ne correspond.' : 'Aucune offre ici.';
   $('liste-toutes').replaceChildren(...T.map(ligne));
 }
@@ -174,9 +203,17 @@ function ouvrir(id) {
   const o = donnees.offres[id] ?? { statut: 'en attente', evt: jour() };
   $('fiche-titre').textContent = id ? 'Modifier l’offre' : 'Ajouter une offre'; $('fiche-erreur').textContent = '';
   for (const c of CHAMPS) $(c).value = o[c] ?? '';
+  $('annonce').hidden = !lienSur(o.lien); $('annonce').href = o.lien ?? ''; $('supprimer').hidden = !id;
   $('mail').hidden = !/^\w+$/.test(o.mail || ''); $('mail').href = 'https://mail.google.com/mail/#all/' + o.mail;
   fiche.showModal(); fiche.scrollTop = 0;
 }
+$('supprimer').onclick = () => {
+  const id = ouverteId, avant = donnees.offres[id];
+  replier();
+  if (!avant) return;
+  changer(id, null);
+  dire('Offre supprimée', 6000, ['Annuler', () => changer(id, avant)]);
+};
 // Un lien collé depuis Vinted donne aussi le nom de la carte
 $('lien').oninput = () => {
   const m = $('lien').value.match(/(https:\/\/www\.vinted\.[a-z.]+\/items\/\d+)(?:-([\w-]+))?/);
@@ -221,7 +258,7 @@ $('connexion-form').onsubmit = async e => {
 };
 $('oublier').onclick = () => {
   if (attente.length) return dire('Une modification n’est pas encore envoyée, réessaie avec du réseau.', 5000);
-  for (const nom of ['cle', 'mdp', 'donnees', 'attente']) localStorage.removeItem('offres:' + nom);
+  for (const nom of ['cle', 'mdp', 'donnees', 'attente', 'tri']) localStorage.removeItem('offres:' + nom);
   location.reload();
 };
 

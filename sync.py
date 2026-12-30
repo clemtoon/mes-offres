@@ -22,19 +22,21 @@ def montant(s):
     n = float(re.sub(r'\D', '', m[1] if m else s) + '.' + (m[2] if m else '0'))
     return int(n) if n.is_integer() else n
 
-def lien(h):
-    """L'adresse de l'annonce est cachée en base64 dans les liens ; à défaut, on garde la conversation."""
-    conv = ''
+def liens(h):
+    """Annonce, conversation et photo. Les deux adresses sont cachées en base64 dans les liens du mail."""
+    r = dict(lien='', conv='', photo='')
     for b in re.findall(r'links\.vinted\.com/t/([\w-]+)', h):
         try:
             u = base64.urlsafe_b64decode(b + '=' * (-len(b) % 4)).decode('latin-1')
         except ValueError:
             continue
         if m := re.match(r'https://www\.vinted\.fr/e/item\?id=(\d+)', u):
-            return f'https://www.vinted.fr/items/{m[1]}'
-        if m := re.match(r'https://www\.vinted\.fr/inbox/[\w-]+', u):
-            conv = conv or m[0]
-    return conv
+            r['lien'] = r['lien'] or f'https://www.vinted.fr/items/{m[1]}'
+        elif m := re.match(r'https://www\.vinted\.fr/inbox/[\w-]+', u):
+            r['conv'] = r['conv'] or m[0]
+    if m := re.search(r'https://images\d*\.vinted\.net/[^"\'\s<>]+', h):
+        r['photo'] = html.unescape(m[0])
+    return r
 
 def lire(sujet, t):
     """Renvoie l'événement décrit par le mail, None s'il ne concerne pas les offres, ValueError s'il a changé de forme."""
@@ -88,14 +90,13 @@ def proche(a, b, contenu=False):
     return len(a & b) / (len(a) if contenu else min(len(a), len(b)))
 
 def trouve(offres, ev):
-    annonce = '/items/' in ev.get('lien', '')
-    if annonce:
+    if ev.get('lien'):
         for o in offres.values():
             if o.get('lien') == ev['lien']:
                 return o
     notes = []
     for o in offres.values():
-        if annonce and '/items/' in o.get('lien', ''):
+        if ev.get('lien') and o.get('lien'):
             continue  # deux annonces différentes
         s = proche(o['article'], ev['article'])
         if o['vendeur'].lower() == ev['vendeur'].lower() and s >= .5 or not o['vendeur'] and s >= .7:
@@ -135,9 +136,12 @@ def appliquer(data, ev):
         # shortcut: reconnus par leur titre (« Nom - 1/102 - … » ou déjà vus dans un mail de vente), compléter "ventes" si un autre passe.
         if ev['statut'] == 'contre-offre' and (ev['article'] in v or re.search(r' - \d+/\d+ - ', ev['article'])):
             return False
+        if ev['statut'] == 'contre-offre' and ev.get('lien') in data.get('ignorees', []):
+            return False  # supprimée du suivi : le vendeur (ou un acheteur) ne la fait pas revenir, une nouvelle offre de ma part si
         o = offres[ev['mail']] = dict(article=ev['article'], vendeur=ev['vendeur'], evt=evt, offre=None, contre=None, prix=None, statut='', mail='', note='')
     o.update({k: ev[k] for k in ('statut', 'offre', 'contre', 'prix', 'mail') if k in ev}, evt=evt, vendeur=o['vendeur'] or ev['vendeur'])
-    if ev.get('lien') and '/items/' not in o.get('lien', ''):
+    o.update({k: ev[k] for k in ('conv', 'photo') if ev.get(k)})
+    if ev.get('lien') and not o.get('lien'):
         o['lien'] = ev['lien']
     return True
 
@@ -197,20 +201,22 @@ def enregistre(d):
         f.write(b)
 
 def synchronise(gmail, data):
-    # D'abord les liens manquants : ils rendent le rapprochement des nouveaux mails plus sûr.
-    liens = 0
+    # D'abord les liens et photos manquants : les liens rendent le rapprochement des nouveaux mails plus sûr.
+    recuperes = 0
     for o in data['offres'].values():
-        if 'lien' not in o and o.get('mail'):
-            o['lien'] = ''  # reste vide si le mail a été purgé
+        if 'photo' not in o and o.get('mail'):
+            if '/inbox/' in o.get('lien', ''):  # ancien rangement
+                o['conv'] = o.pop('lien')
+            o['photo'] = ''  # reste vide si le mail a été purgé
             for _, _, msg in gmail.cherche('X-GM-MSGID', str(int(o['mail'], 16))):
                 h = corps(msg)
-                o['lien'] = lien(h)
+                o.update({k: v for k, v in liens(h).items() if v and not o.get(k)})
                 try:
                     ev = lire(msg['subject'] or '', texte(h)) or {}
                 except ValueError:
                     ev = {}
                 o.update({k: ev[k] for k in ('offre', 'contre', 'prix') if k in ev and o[k] is None})
-            liens += bool(o['lien'])
+            recuperes += bool(o['photo'])
     le = dt.datetime.fromisoformat(data['le'])
     M = [m for m in gmail.cherche('X-GM-RAW', f'"from:no-reply@vinted.fr after:{int(le.timestamp())}"') if m[1] > le]
     change, inconnus = 0, []
@@ -222,10 +228,10 @@ def synchronise(gmail, data):
             inconnus.append(mail)
             continue
         if ev:
-            change += appliquer(data, dict(ev, mail=mail, date=quand, lien=lien(h)))
+            change += appliquer(data, dict(ev, mail=mail, date=quand, **liens(h)))
     if M:
         data['le'] = max(m[1] for m in M).astimezone(dt.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
-    return dict(mails=len(M), changements=change, liens=liens, inconnus=inconnus)
+    return dict(mails=len(M), changements=change, photos=recuperes, inconnus=inconnus)
 
 if __name__ == '__main__':
     data = charge()
@@ -233,6 +239,6 @@ if __name__ == '__main__':
     r = synchronise(Gmail(os.environ['GMAIL_USER'], os.environ['GMAIL_APP_PASSWORD']), data)
     if data != avant:
         enregistre(data)
-    print(f"{r['mails']} mails lus, {r['changements']} changements, {r['liens']} liens récupérés")
+    print(f"{r['mails']} mails lus, {r['changements']} changements, {r['photos']} photos récupérées")
     if r['inconnus']:
         print('::warning::Mails non compris, format sans doute modifié par Vinted :', *r['inconnus'])

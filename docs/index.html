@@ -2,12 +2,13 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self'; connect-src https://api.github.com">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' https://*.vinted.net; connect-src https://api.github.com">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Mes offres">
 <meta name="theme-color" content="#fdfcfd">
+<meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex">
 <title>Mes offres</title>
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -35,7 +36,7 @@
 <main id="vue-relancer">
   <header class="champ"><div class="haut"><h1>À relancer</h1></div>
     <div class="geant" id="total">0</div><span class="doux" id="compte"></span><br><span class="doux petit" id="lu" role="status"></span></header>
-  <div class="corps"><ul id="liste-relancer"></ul></div>
+  <div class="corps"><div class="tri"><select id="tri-relancer" aria-label="Trier"></select></div><ul id="liste-relancer"></ul></div>
   <div class="vide" id="rien" hidden><h2>Rien à relancer</h2><span class="doux" id="prochaine"></span></div>
 </main>
 
@@ -48,7 +49,7 @@
     </div>
     <div class="segments" id="filtres" role="group" aria-label="Filtrer"><button data-f="cours" aria-pressed="true">En cours</button><button data-f="achetees" aria-pressed="false">Achetées</button><button data-f="toutes" aria-pressed="false">Toutes</button></div>
   </header>
-  <div class="corps"><p class="doux petit" id="nombre" role="status"></p><ul id="liste-toutes"></ul>
+  <div class="corps"><div class="tri"><p class="doux petit" id="nombre" role="status"></p><select id="tri-toutes" aria-label="Trier"></select></div><ul id="liste-toutes"></ul>
     <button class="lien" id="oublier">Oublier la clé et le mot de passe</button></div>
 </main>
 
@@ -68,7 +69,8 @@
   <label>Note<input id="note" autocomplete="off"></label>
   <p id="fiche-erreur" class="alerte" role="alert"></p>
   <button class="plein">Enregistrer</button>
-  <a class="lien" id="mail" target="_blank" rel="noopener">Voir le mail</a>
+  <div class="deux" id="voir"><a class="lien" id="annonce" target="_blank" rel="noopener">Voir l’annonce</a><a class="lien" id="mail" target="_blank" rel="noopener">Voir le mail</a></div>
+  <button type="button" class="lien rouge" id="supprimer">Supprimer du suivi</button>
 </form></dialog>
 <div id="msg" role="alert"></div>
 <script src="app.js"></script>

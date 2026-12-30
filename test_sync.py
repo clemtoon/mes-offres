@@ -7,10 +7,13 @@ import sync
 def url(u):
     return 'https://links.vinted.com/t/' + base64.urlsafe_b64encode((u + '|inv_1|x').encode()).decode()
 
+photo = lambda i: f'https://images1.vinted.net/t/x/150x210/{i}.jpeg?s=ab'
+CONV = 'https://www.vinted.fr/inbox/01a2-b'
+
 def mail(sujet, corps, item=None):
     m = EmailMessage()
     m['Subject'], m['From'] = sujet, 'no-reply@vinted.fr'
-    a = f'<a href="{url(f"https://www.vinted.fr/e/item?id={item}")}"><img alt="Fotografia"/></a>' if item else ''
+    a = f'<a href="{url(f"https://www.vinted.fr/e/item?id={item}")}"><img src="{photo(item)}" alt="Fotografia"/></a>' if item else ''
     m.set_content(f'<html><head><title>E-mail Vinted</title><style>p{{}}</style></head><body><a href="{url("https://www.vinted.fr")}"></a>{corps}{a}'
                   f'<a href="{url("https://www.vinted.fr/inbox/01a2-b?l=email")}">Répondre</a></body></html>', subtype='html')
     return m.as_bytes()
@@ -76,16 +79,26 @@ def test_suivi_complet():
         (14, mail('Ton offre a été refusée pour X', 'Nouveau format')),
     ], [(77, contre('vendeur_a', 'Leveinard', '80,00 €', '90,00 €', 42))])
     o = d['offres']
-    assert o['1'] == dict(article='Raichu 5/62', vendeur='jean.p-9', evt='2026-12-30', offre=1100, contre=1200, prix=1300.5, statut='acceptée', mail='a', note='', lien='https://www.vinted.fr/items/555')
-    assert o['a'] == dict(article='Leveinard', vendeur='vendeur_a', evt='2026-12-30', offre=60, contre=80, prix=70, statut='refusée', mail='5', lien='https://www.vinted.fr/items/42',
+    assert o['1'] == dict(article='Raichu 5/62', vendeur='jean.p-9', evt='2026-12-30', offre=1100, contre=1200, prix=1300.5, statut='acceptée', mail='a', note='', lien='https://www.vinted.fr/items/555', conv=CONV, photo=photo(555))
+    assert o['a'] == dict(article='Leveinard', vendeur='vendeur_a', evt='2026-12-30', offre=60, contre=80, prix=70, statut='refusée', mail='5', lien='https://www.vinted.fr/items/42', conv=CONV, photo=photo(42),
                           relance='2027-02-01', note='perso ; prix baissé à 70 le 30/12')
     assert o['b']['statut'] == o['c']['statut'] == 'achetée' and o['b']['note'] == 'payée 118 en lot' and o['z']['statut'] == 'contre-offre'
     assert o['e']['statut'] == 'abandonnée'
     assert (o['f']['vendeur'], o['f']['statut'], o['f']['offre']) == ('vendeur_c', 'refusée', 95)
-    assert o['9']['statut'] == 'refusée' and o['9']['vendeur'] == 'vendeur_d' and o['9']['lien'] == 'https://www.vinted.fr/inbox/01a2-b'
+    assert o['9']['statut'] == 'refusée' and o['9']['vendeur'] == 'vendeur_d' and o['9']['conv'] == CONV and 'photo' not in o['9']
     assert o['d']['contre'] == 900  # même titre et même vendeur, mais autre annonce
     assert set(o) == {'a', 'b', 'c', 'z', 'e', 'f', '1', '9', 'd'}, set(o)
-    assert r == dict(mails=14, changements=8, liens=1, inconnus=['e']) and d['le'] == '2026-12-31T00:00:00Z'
+    assert r == dict(mails=14, changements=8, photos=1, inconnus=['e']) and d['le'] == '2026-12-31T00:00:00Z'
+
+def test_supprimee():
+    ignorees = ['https://www.vinted.fr/items/9']
+    FauxIMAP.boites = {'"[Gmail]/Corbeille"': [], '"[Gmail]/Tous les messages"': [(1, J0 + dt.timedelta(hours=1), contre('v', 'Mew', '5 €', '9 €', 9))]}
+    d = {'le': J0.isoformat(), 'offres': {}, 'ignorees': ignorees}
+    sync.synchronise(sync.Gmail('x', 'abcdefgh'), d)
+    assert d['offres'] == {} and d['ignorees'] == ignorees
+    FauxIMAP.boites['"[Gmail]/Tous les messages"'] = [(2, J0 + dt.timedelta(hours=2), refus('v', 'Mew', '4 €', 9))]
+    sync.synchronise(sync.Gmail('x', 'abcdefgh'), d)
+    assert d['offres']['2']['statut'] == 'refusée'
 
 def test_remboursement_et_rien_de_neuf():
     achat = {'a': fiche('Kicklee 7/62 Holo', 'vendeur_b', 'achetée')}
