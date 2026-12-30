@@ -83,7 +83,7 @@ async function envoyer() {
 }
 // Un seul échange avec GitHub à la fois
 let file = Promise.resolve();
-const synchroniser = () => { if (mdp) file = file.then(async () => { await lire(); verifierPhotos(); await envoyer(); }).catch(echec); };
+const synchroniser = () => { if (mdp) file = file.then(async () => { await lire(); await envoyer(); }).catch(echec); };
 function changer(id, champs) {
   attente.push([id, champs]); appliquer([id, champs]);
   garder('attente', attente); garder('donnees', donnees);
@@ -123,23 +123,9 @@ visualViewport?.addEventListener('resize', () => document.documentElement.style.
 const placer = duree => { const s = $('filtres'), b = s.querySelector('[aria-pressed="true"]'); if (b.offsetWidth) for (const [k, v] of [['--d', duree], ['--x', b.offsetLeft + 'px'], ['--l', b.offsetWidth + 'px']]) s.style.setProperty(k, v); };
 new ResizeObserver(() => placer('0s')).observe($('filtres'));
 
-/* --- Annonces disparues : Vinted retire la photo avec l'annonce --- */
-let disparues = new Set(reprendre('disparues', [])), verifieLe = 0;
-const charge = src => new Promise(ok => Object.assign(new Image(), { onload: () => ok(true), onerror: () => ok(false), src }));
-async function verifierPhotos() {
-  if (Date.now() - verifieLe < 6 * 36e5) return;
-  verifieLe = Date.now();
-  const photos = [...new Set(Object.values(donnees.offres).filter(ouverte).map(o => photoSure(o.photo)).filter(Boolean))];
-  const absentes = async L => { const r = await Promise.all(L.map(charge)); return L.filter((_, i) => !r[i]); };
-  const ko = await absentes(await absentes(photos)); // deux essais, contre les petites coupures
-  if (ko.length === photos.length || !navigator.onLine) { verifieLe = 0; return; } // aucune photo ne passe : c'est le réseau, pas les annonces
-  disparues = new Set(ko); garder('disparues', ko);
-  dessiner();
-}
-
 /* --- Affichage --- */
 let actives = true;
-const disparue = o => ouverte(o) && disparues.has(o.photo);
+const disparue = o => ouverte(o) && !!o.disparue; // adresse testée chaque matin par sync.py
 const visible = o => !actives || !disparue(o);
 for (const b of document.querySelectorAll('.actives')) b.onclick = () => {
   actives = !actives;
@@ -282,7 +268,7 @@ $('connexion-form').onsubmit = async e => {
 };
 $('oublier').onclick = () => {
   if (attente.length) return dire('Une modification n’est pas encore envoyée, réessaie avec du réseau.', 5000);
-  for (const nom of ['cle', 'mdp', 'donnees', 'attente', 'tri', 'disparues']) localStorage.removeItem('offres:' + nom);
+  for (const nom of ['cle', 'mdp', 'donnees', 'attente', 'tri']) localStorage.removeItem('offres:' + nom);
   location.reload();
 };
 

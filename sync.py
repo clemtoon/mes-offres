@@ -1,5 +1,5 @@
 """Lit les mails Vinted dans Gmail (lecture seule, corbeille comprise) et met à jour offres.chiffre."""
-import base64, copy, datetime as dt, email, email.policy, hashlib, html, imaplib, json, os, re, unicodedata
+import base64, copy, datetime as dt, email, email.policy, hashlib, html, http.client, imaplib, json, os, re, time, unicodedata, urllib.error, urllib.request
 from zoneinfo import ZoneInfo
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
@@ -233,12 +233,38 @@ def synchronise(gmail, data):
         data['le'] = max(m[1] for m in M).astimezone(dt.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
     return dict(mails=len(M), changements=change, photos=recuperes, inconnus=inconnus)
 
+def reponse(url):
+    try:
+        with urllib.request.urlopen(urllib.request.Request(url, headers={'User-Agent': 'suivi-personnel/1.0'}), timeout=15) as r:
+            return r.status
+    except urllib.error.HTTPError as e:
+        return e.code
+    except (OSError, http.client.HTTPException):
+        return 0
+
+def verifie(data, reponse=reponse, pause=2):
+    """Marque les offres en cours dont l'annonce n'existe plus. Doucement, et on arrête si Vinted dit non."""
+    for o in data['offres'].values():
+        if o['statut'] in FINIES or '/items/' not in o.get('lien', ''):
+            continue
+        c = reponse(o['lien'])
+        if c in (403, 429):
+            print('::warning::Vinted refuse la vérification des annonces, arrêtée pour aujourd’hui')
+            break
+        if c in (404, 410):
+            o['disparue'] = True
+        elif c == 200:
+            o.pop('disparue', None)
+        time.sleep(pause)
+    return sum('disparue' in o for o in data['offres'].values())
+
 if __name__ == '__main__':
     data = charge()
     avant = copy.deepcopy(data)
     r = synchronise(Gmail(os.environ['GMAIL_USER'], os.environ['GMAIL_APP_PASSWORD']), data)
+    disparues = verifie(data)
     if data != avant:
         enregistre(data)
-    print(f"{r['mails']} mails lus, {r['changements']} changements, {r['photos']} photos récupérées")
+    print(f"{r['mails']} mails lus, {r['changements']} changements, {r['photos']} photos récupérées, {disparues} annonces disparues")
     if r['inconnus']:
         print('::warning::Mails non compris, format sans doute modifié par Vinted :', *r['inconnus'])

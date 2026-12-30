@@ -1,5 +1,5 @@
 """python3 test_sync.py : mails calqués sur de vrais mails Vinted, Gmail simulé."""
-import base64, copy, datetime as dt, imaplib, os, tempfile
+import base64, contextlib, copy, datetime as dt, imaplib, os, tempfile
 from email.message import EmailMessage
 from cryptography.exceptions import InvalidTag
 import sync
@@ -99,6 +99,15 @@ def test_supprimee():
     FauxIMAP.boites['"[Gmail]/Tous les messages"'] = [(2, J0 + dt.timedelta(hours=2), refus('v', 'Mew', '4 €', 9))]
     sync.synchronise(sync.Gmail('x', 'abcdefgh'), d)
     assert d['offres']['2']['statut'] == 'refusée'
+
+def test_annonces_disparues():
+    u = 'https://www.vinted.fr/items/'
+    d = {'offres': {'a': fiche('A', 'v', lien=u + '1'), 'b': fiche('B', 'v', lien=u + '2', disparue=True), 'c': fiche('C', 'v', lien=u + '3', disparue=True),
+                    'd': fiche('D', 'v', 'achetée', lien=u + '1'), 'e': fiche('E', 'v'), 'f': fiche('F', 'v', lien=u + '4'), 'g': fiche('G', 'v', lien=u + '1')}}
+    with contextlib.redirect_stdout(None):  # sinon GitHub prendrait l'avertissement pour un vrai
+        n = sync.verifie(d, lambda x: {'1': 404, '2': 200, '3': 0, '4': 403}[x[-1]], 0)
+    # c : panne, on ne change rien ; d : achetée, pas vérifiée ; g : après le refus de Vinted, on n'insiste pas
+    assert [k for k, o in d['offres'].items() if o.get('disparue')] == ['a', 'c'] and n == 2
 
 def test_remboursement_et_rien_de_neuf():
     achat = {'a': fiche('Kicklee 7/62 Holo', 'vendeur_b', 'achetée')}

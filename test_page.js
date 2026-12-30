@@ -10,7 +10,7 @@ const git = { sha: 1, ko: 0, ecritures: 0, d: { le: '2026-12-30T18:55:56Z', vent
   a: o('Évoli ★', 'refusée', jour(-40), { offre: 60, prix: 90.5, lien: 'https://www.vinted.fr/items/42', conv: 'https://www.vinted.fr/inbox/01-a', photo: 'https://images1.vinted.net/t/a.jpeg?s=1', mail: 'ab12' }),
   b: o('Mew', 'contre-offre', jour(-5), { contre: 120 }),
   c: o('<img src=x onerror=alert(1)>', 'achetée', jour(-3), { lien: 'javascript:alert(1)', conv: 'javascript:alert(1)', photo: 'https://mechant.test/x.png' }),
-  e: o('Partie', 'refusée', jour(-45), { photo: 'https://images1.vinted.net/t/morte.jpeg' }),
+  e: o('Partie', 'refusée', jour(-45), { disparue: true }),
   d: o('Raichu', 'refusée', jour(-50), { relance: jour(10) }),
 } } };
 
@@ -23,7 +23,6 @@ const git = { sha: 1, ko: 0, ecritures: 0, d: { le: '2026-12-30T18:55:56Z', vent
     const q = r.request(), u = new URL(q.url());
     if (u.host === 'page.test') { const f = path.join(__dirname, 'docs', u.pathname.replace('/suivi/', '') || 'index.html'); return fs.existsSync(f) ? r.fulfill({ path: f }) : r.fulfill({ status: 404 }); }
     if (u.host === 'mechant.test') erreurs.push('image étrangère');
-    if (u.pathname === '/t/morte.jpeg' || u.host === 'images1.vinted.net' && git.sansPhotos) return r.fulfill({ status: 404 });
     if (u.host === 'images1.vinted.net') { vues.push(q.headers().referer); return r.fulfill({ path: path.join(__dirname, 'docs/apple-touch-icon.png') }); }
     if (u.host !== 'api.github.com') return r.abort();
     const rep = (status, j) => r.fulfill({ status, json: j, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' } });
@@ -110,10 +109,6 @@ const git = { sha: 1, ko: 0, ecritures: 0, d: { le: '2026-12-30T18:55:56Z', vent
     assert.equal(await p.evaluate(() => document.documentElement.scrollWidth), width);
     assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll('button, a')].filter(e => e.offsetWidth && e.offsetHeight < 43.5).map(e => e.outerHTML.slice(0, 80))), []);
   }
-  // Si aucune photo ne passe, c'est le réseau : rien n'est masqué à tort
-  git.sansPhotos = 1; await p.evaluate(() => localStorage.removeItem('offres:disparues')); await p.reload(); await p.waitForTimeout(700);
-  await p.click('#onglet-toutes'); await p.click('#filtres >> text=Toutes'); assert((await titres('toutes')).includes('Partie'));
-
   assert.deepEqual(erreurs, []);
   await nav.close(); console.log('ok');
 })().catch(e => { console.error(e); process.exit(1); });
