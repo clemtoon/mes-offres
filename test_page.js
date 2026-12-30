@@ -10,6 +10,7 @@ const git = { sha: 1, ko: 0, ecritures: 0, d: { le: '2026-12-30T18:55:56Z', vent
   a: o('Évoli ★', 'refusée', jour(-40), { offre: 60, prix: 90.5, lien: 'https://www.vinted.fr/items/42', conv: 'https://www.vinted.fr/inbox/01-a', photo: 'https://images1.vinted.net/t/a.jpeg?s=1', mail: 'ab12' }),
   b: o('Mew', 'contre-offre', jour(-5), { contre: 120 }),
   c: o('<img src=x onerror=alert(1)>', 'achetée', jour(-3), { lien: 'javascript:alert(1)', conv: 'javascript:alert(1)', photo: 'https://mechant.test/x.png' }),
+  e: o('Partie', 'refusée', jour(-45), { photo: 'https://images1.vinted.net/t/morte.jpeg' }),
   d: o('Raichu', 'refusée', jour(-50), { relance: jour(10) }),
 } } };
 
@@ -22,6 +23,7 @@ const git = { sha: 1, ko: 0, ecritures: 0, d: { le: '2026-12-30T18:55:56Z', vent
     const q = r.request(), u = new URL(q.url());
     if (u.host === 'page.test') { const f = path.join(__dirname, 'docs', u.pathname.replace('/suivi/', '') || 'index.html'); return fs.existsSync(f) ? r.fulfill({ path: f }) : r.fulfill({ status: 404 }); }
     if (u.host === 'mechant.test') erreurs.push('image étrangère');
+    if (u.pathname === '/t/morte.jpeg' || u.host === 'images1.vinted.net' && git.sansPhotos) return r.fulfill({ status: 404 });
     if (u.host === 'images1.vinted.net') { vues.push(q.headers().referer); return r.fulfill({ path: path.join(__dirname, 'docs/apple-touch-icon.png') }); }
     if (u.host !== 'api.github.com') return r.abort();
     const rep = (status, j) => r.fulfill({ status, json: j, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' } });
@@ -47,15 +49,18 @@ const git = { sha: 1, ko: 0, ecritures: 0, d: { le: '2026-12-30T18:55:56Z', vent
   await p.fill('#cle', 'bonne'); await p.click('#connecter');
   await p.getByText('Mot de passe incorrect').waitFor(); assert(await p.locator('nav').isHidden());
   await p.fill('#mdp', 'un-mot-de-passe-de-test'); await p.click('#connecter');
-  await p.locator('#liste-relancer .nom').first().waitFor();
+  const total = n => p.waitForFunction(n => document.getElementById('total').textContent === n, n);
+  await total('1');
 
   // Sans clé : on lit, et la première modification demande la clé sans rien perdre
-  await p.evaluate(() => localStorage.setItem('offres:cle', 'null')); await p.reload(); await p.locator('#liste-relancer .nom').waitFor();
+  await p.evaluate(() => localStorage.setItem('offres:cle', 'null')); await p.reload(); await total('1');
   await p.click('text=+30 jours'); await p.getByText('colle aussi ta clé').waitFor(); assert.equal(git.ecritures, 0);
   await p.fill('#cle', 'bonne'); await p.click('#connecter'); await attendre(() => git.d.offres.a.relance === jour(30), 'envoyée une fois la clé donnée');
-  git.d.offres.a.relance = ''; git.sha = 50; await p.reload(); await p.locator('#liste-relancer .nom').waitFor();
+  git.d.offres.a.relance = ''; git.sha = 50; await p.reload(); await total('1');
 
-  assert.deepEqual(await titres('relancer'), ['Évoli ★']);
+  await total('1'); assert.deepEqual(await titres('relancer'), ['Évoli ★']);
+  await p.click('#vue-relancer .actives'); await total('2'); assert.equal(await p.locator('.disparue').first().innerText(), 'Annonce disparue');
+  await p.click('#vue-relancer .actives'); await total('1');
   assert.match(await p.locator('#liste-relancer .prix').innerText(), /Affiché\s*90,5 €/);
 
   // +30 jours, puis annuler, puis encore, pendant qu'un mail modifie le fichier de son côté
@@ -70,7 +75,7 @@ const git = { sha: 1, ko: 0, ecritures: 0, d: { le: '2026-12-30T18:55:56Z', vent
   await p.fill('#q', 'évoli'); assert.deepEqual(await titres('toutes'), ['Évoli ★']);
 
   // Modifier : seul le champ changé part
-  assert.equal(await p.getAttribute('#liste-toutes a.nom', 'href'), 'https://www.vinted.fr/inbox/01-a');
+  assert.equal(await p.getAttribute('#liste-toutes a.nom', 'href'), 'https://www.vinted.fr/inbox/01-a?login=true&source=email&t=in&type=conversation');
   await p.locator('#liste-toutes .mini img').evaluate(i => i.decode()); assert.equal(vues[0], undefined, 'Vinted ne sait pas d’où vient la demande');
   await p.click('#liste-toutes >> text=Modifier'); assert.equal(await p.getAttribute('#annonce', 'href'), 'https://www.vinted.fr/items/42'); await p.fill('#offre', 'abc'); await p.click('text=Enregistrer'); await p.getByText('pas un nombre').waitFor();
   await p.fill('#offre', '65,50 €'); await p.click('text=Enregistrer'); await attendre(() => git.d.offres.a.offre === 65.5, 'offre modifiée');
@@ -105,6 +110,10 @@ const git = { sha: 1, ko: 0, ecritures: 0, d: { le: '2026-12-30T18:55:56Z', vent
     assert.equal(await p.evaluate(() => document.documentElement.scrollWidth), width);
     assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll('button, a')].filter(e => e.offsetWidth && e.offsetHeight < 43.5).map(e => e.outerHTML.slice(0, 80))), []);
   }
+  // Si aucune photo ne passe, c'est le réseau : rien n'est masqué à tort
+  git.sansPhotos = 1; await p.evaluate(() => localStorage.removeItem('offres:disparues')); await p.reload(); await p.waitForTimeout(700);
+  await p.click('#onglet-toutes'); await p.click('#filtres >> text=Toutes'); assert((await titres('toutes')).includes('Partie'));
+
   assert.deepEqual(erreurs, []);
   await nav.close(); console.log('ok');
 })().catch(e => { console.error(e); process.exit(1); });

@@ -83,7 +83,7 @@ async function envoyer() {
 }
 // Un seul échange avec GitHub à la fois
 let file = Promise.resolve();
-const synchroniser = () => { if (mdp) file = file.then(async () => { await lire(); await envoyer(); }).catch(echec); };
+const synchroniser = () => { if (mdp) file = file.then(async () => { await lire(); verifierPhotos(); await envoyer(); }).catch(echec); };
 function changer(id, champs) {
   attente.push([id, champs]); appliquer([id, champs]);
   garder('attente', attente); garder('donnees', donnees);
@@ -123,16 +123,38 @@ visualViewport?.addEventListener('resize', () => document.documentElement.style.
 const placer = duree => { const s = $('filtres'), b = s.querySelector('[aria-pressed="true"]'); if (b.offsetWidth) for (const [k, v] of [['--d', duree], ['--x', b.offsetLeft + 'px'], ['--l', b.offsetWidth + 'px']]) s.style.setProperty(k, v); };
 new ResizeObserver(() => placer('0s')).observe($('filtres'));
 
+/* --- Annonces disparues : Vinted retire la photo avec l'annonce --- */
+let disparues = new Set(reprendre('disparues', [])), verifieLe = 0;
+const charge = src => new Promise(ok => Object.assign(new Image(), { onload: () => ok(true), onerror: () => ok(false), src }));
+async function verifierPhotos() {
+  if (Date.now() - verifieLe < 6 * 36e5) return;
+  verifieLe = Date.now();
+  const photos = [...new Set(Object.values(donnees.offres).filter(ouverte).map(o => photoSure(o.photo)).filter(Boolean))];
+  const absentes = async L => { const r = await Promise.all(L.map(charge)); return L.filter((_, i) => !r[i]); };
+  const ko = await absentes(await absentes(photos)); // deux essais, contre les petites coupures
+  if (ko.length === photos.length || !navigator.onLine) { verifieLe = 0; return; } // aucune photo ne passe : c'est le réseau, pas les annonces
+  disparues = new Set(ko); garder('disparues', ko);
+  dessiner();
+}
+
 /* --- Affichage --- */
+let actives = true;
+const disparue = o => ouverte(o) && disparues.has(o.photo);
+const visible = o => !actives || !disparue(o);
+for (const b of document.querySelectorAll('.actives')) b.onclick = () => {
+  actives = !actives;
+  for (const x of document.querySelectorAll('.actives')) x.ariaPressed = actives;
+  dessiner();
+};
 let filtre = 'cours';
 const FILTRES = { cours: ouverte, achetees: o => o.statut === 'achetée', toutes: () => true };
 // Sur l'étiquette, le prix le plus bas du vendeur ; à défaut, ton offre
 const lesMontants = o => [...[['Contre-offre', o.contre], ['Affiché', o.prix]].sort((a, b) => a[1] - b[1]), ['Ton offre', o.offre]].filter(m => m[1] != null);
 function ligne([id, o]) {
-  const montants = lesMontants(o), r = ouverte(o) && relance(o), photo = photoSure(o.photo), cible = lienSur(o.conv) || lienSur(o.lien);
+  const montants = lesMontants(o), r = ouverte(o) && relance(o), photo = photoSure(o.photo), cible = lienSur(o.conv) ? o.conv + '?login=true&source=email&t=in&type=conversation' : lienSur(o.lien); // comme dans les mails
   // Toucher la photo ou le nom ouvre la conversation Vinted ; à défaut l'annonce, à défaut la fiche
   const versVinted = (classe, ...enfants) => cible ? el('a', { className: classe, href: cible, target: '_blank', rel: 'noopener' }, ...enfants) : el('button', { className: classe, onclick: () => ouvrir(id) }, ...enfants);
-  const mini = versVinted('mini', ...photo ? [el('img', { src: photo, alt: '', loading: 'lazy', onerror: e => e.target.remove() })] : []);
+  const mini = versVinted(disparue(o) ? 'mini disparue' : 'mini', ...disparue(o) ? ['Annonce disparue'] : photo ? [el('img', { src: photo, alt: '', loading: 'lazy', onerror: e => e.target.remove() })] : []);
   mini.tabIndex = -1; mini.ariaHidden = 'true'; // même lien que le nom, juste à côté
   return el('li', { className: 'ligne' },
     mini,
@@ -160,18 +182,20 @@ function trier(vue, date) {
   return ([, a], [, b]) => (prix(a) == null) - (prix(b) == null) || sens * (prix(a) - prix(b)) || 0; // sans montant : à la fin
 }
 function dessiner() {
-  const L = Object.entries(donnees.offres), D = L.filter(([, o]) => due(o)).sort(trier('relancer', relance));
+  const L = Object.entries(donnees.offres), V = L.filter(([, o]) => visible(o)), D = V.filter(([, o]) => due(o)).sort(trier('relancer', relance));
   $('total').textContent = $('nb').textContent = D.length; $('nb').hidden = !D.length;
-  $('compte').textContent = `offre${D.length > 1 ? 's' : ''} sur ${L.filter(([, o]) => ouverte(o)).length} en cours`;
+  $('compte').textContent = `offre${D.length > 1 ? 's' : ''} sur ${V.filter(([, o]) => ouverte(o)).length} en cours`;
   const lu = new Date(donnees.le);
   $('lu').textContent = isNaN(lu) ? '' : 'Dernier mail Vinted lu : ' + lu.toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
   $('liste-relancer').replaceChildren(...D.map(ligne));
   $('rien').hidden = !!D.length || !L.length;
-  const suite = L.filter(([, o]) => ouverte(o) && relance(o)).map(([, o]) => relance(o)).sort()[0];
+  const suite = V.filter(([, o]) => ouverte(o) && relance(o)).map(([, o]) => relance(o)).sort()[0];
   $('prochaine').textContent = suite ? 'Prochaine relance le ' + joli(suite) + '.' : '';
   const q = $('q').value.trim().toLowerCase();
-  const T = L.filter(([, o]) => q ? (o.article + ' ' + o.vendeur).toLowerCase().includes(q) : FILTRES[filtre](o)).sort(trier('toutes', o => o.evt));
-  $('nombre').textContent = T.length ? `${T.length} offre${T.length > 1 ? 's' : ''}` : q ? 'Aucune carte ne correspond.' : 'Aucune offre ici.';
+  const F = L.filter(([, o]) => q ? (o.article + ' ' + o.vendeur).toLowerCase().includes(q) : FILTRES[filtre](o)); // la recherche trouve aussi les disparues
+  const T = F.filter(([, o]) => q || visible(o)).sort(trier('toutes', o => o.evt));
+  const cachees = F.length - T.length;
+  $('nombre').textContent = T.length ? `${T.length} offre${T.length > 1 ? 's' : ''}` + (cachees ? `, ${cachees} annonce${cachees > 1 ? 's' : ''} disparue${cachees > 1 ? 's' : ''} masquée${cachees > 1 ? 's' : ''}` : '') : q ? 'Aucune carte ne correspond.' : 'Aucune offre ici.';
   $('liste-toutes').replaceChildren(...T.map(ligne));
 }
 function onglet(nom) {
@@ -258,7 +282,7 @@ $('connexion-form').onsubmit = async e => {
 };
 $('oublier').onclick = () => {
   if (attente.length) return dire('Une modification n’est pas encore envoyée, réessaie avec du réseau.', 5000);
-  for (const nom of ['cle', 'mdp', 'donnees', 'attente', 'tri']) localStorage.removeItem('offres:' + nom);
+  for (const nom of ['cle', 'mdp', 'donnees', 'attente', 'tri', 'disparues']) localStorage.removeItem('offres:' + nom);
   location.reload();
 };
 
