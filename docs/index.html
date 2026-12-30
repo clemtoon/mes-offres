@@ -33,13 +33,6 @@
   </ol></details>
 </form></main>
 
-<main id="vue-relancer" hidden>
-  <header class="champ"><div class="haut"><h1>À relancer</h1></div>
-    <div class="geant" id="total">0</div><span class="doux" id="compte"></span><br><span class="doux petit" id="lu" role="status"></span></header>
-  <div class="corps"><div class="tri"><button class="leger actives" aria-pressed="true">Actives</button><select id="tri-relancer" aria-label="Trier"></select></div><ul id="liste-relancer"></ul></div>
-  <div class="vide" id="rien" hidden><h2>Rien à relancer</h2><span class="doux" id="prochaine"></span></div>
-</main>
-
 <main id="vue-toutes">
   <header class="champ"><div class="haut"><h1>Mes offres</h1></div>
     <div class="recherche">
@@ -47,15 +40,15 @@
       <input id="q" type="search" placeholder="Carte ou vendeur" autocomplete="off" autocorrect="off" aria-label="Chercher une carte ou un vendeur" enterkeyhint="search">
       <button id="effacer" type="button" aria-label="Effacer la recherche"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
     </div>
-    <div class="segments" id="filtres" role="group" aria-label="Filtrer"><button data-f="cours" aria-pressed="true">En cours</button><button data-f="achetees" aria-pressed="false">Achetées</button><button data-f="toutes" aria-pressed="false">Toutes</button></div>
+    <div class="segments" id="filtres" role="group" aria-label="Filtrer"><button data-f="cours" aria-pressed="true">En cours</button><button data-f="relancer" aria-pressed="false">À relancer<span id="nb" hidden></span></button><button data-f="achetees" aria-pressed="false">Achetées</button><button data-f="toutes" aria-pressed="false">Toutes</button></div>
   </header>
-  <div class="corps"><div class="tri"><button class="leger actives" aria-pressed="true">Actives</button><select id="tri-toutes" aria-label="Trier"></select></div><p class="doux petit" id="nombre" role="status"></p><ul id="liste-toutes"></ul>
+  <div class="corps"><div class="tri"><button class="leger" id="actives" aria-pressed="true">Actives</button><select id="tri" aria-label="Trier"></select></div><p class="doux petit" id="nombre" role="status"></p><ul id="liste-toutes"></ul>
+    <p class="doux petit" id="lu"></p>
     <button class="lien" id="oublier">Oublier la clé et le mot de passe</button></div>
 </main>
 
 <nav aria-label="Navigation">
   <button id="onglet-toutes" aria-current="page"><span class="icone"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="3" width="12" height="16" rx="2"/><path d="M4 7v12a2 2 0 0 0 2 2h9"/></svg></span>Mes offres</button>
-  <button id="onglet-relancer"><span class="icone"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span id="nb" hidden></span></span>À relancer</button>
   <button id="onglet-ajout"><span class="icone"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span>Ajouter</button>
 </nav>
 

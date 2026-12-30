@@ -7,8 +7,8 @@ const clair = b => JSON.parse(py('open(sync.FICHIER,"wb").write(sys.stdin.buffer
 const jour = n => { const d = new Date(Date.now() + n * 864e5); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, 0)}-${String(d.getDate()).padStart(2, 0)}`; };
 const o = (article, statut, evt, plus) => ({ article, vendeur: 'vendeur', evt, offre: null, contre: null, prix: null, statut, mail: '', note: '', lien: '', ...plus });
 const git = { sha: 1, ko: 0, ecritures: 0, d: { le: '2026-12-30T18:55:56Z', ventes: ['À moi'], offres: {
-  a: o('Évoli ★', 'refusée', jour(-40), { offre: 60, prix: 90.5, lien: 'https://www.vinted.fr/items/42', conv: 'https://www.vinted.fr/inbox/01-a', photo: 'https://images1.vinted.net/t/a.jpeg?s=1', mail: 'ab12' }),
-  b: o('Mew', 'contre-offre', jour(-5), { contre: 120 }),
+  a: o('Évoli ★', 'refusée', jour(-15), { offre: 60, prix: 90.5, lien: 'https://www.vinted.fr/items/42', conv: 'https://www.vinted.fr/inbox/01-a', photo: 'https://images1.vinted.net/t/a.jpeg?s=1', mail: 'ab12' }),
+  b: o('Mew', 'contre-offre', jour(-14), { contre: 120 }),
   c: o('<img src=x onerror=alert(1)>', 'achetée', jour(-3), { lien: 'javascript:alert(1)', conv: 'javascript:alert(1)', photo: 'https://mechant.test/x.png' }),
   e: o('Partie', 'refusée', jour(-45), { disparue: true }),
   d: o('Raichu', 'refusée', jour(-50), { relance: jour(10) }),
@@ -48,28 +48,28 @@ const git = { sha: 1, ko: 0, ecritures: 0, d: { le: '2026-12-30T18:55:56Z', vent
   await p.fill('#cle', 'bonne'); await p.click('#connecter');
   await p.getByText('Mot de passe incorrect').waitFor(); assert(await p.locator('nav').isHidden());
   await p.fill('#mdp', 'un-mot-de-passe-de-test'); await p.click('#connecter');
-  const total = n => p.waitForFunction(n => document.getElementById('total').textContent === n, n);
-  await total('1'); assert(await p.locator('#vue-toutes').isVisible(), 'toutes les offres d’abord');
+  const total = n => p.waitForFunction(n => document.getElementById('nb').textContent === n, n);
+  await total('1'); assert((await titres('toutes')).includes('Mew'), 'toutes les offres d’abord');
 
   // Sans clé : on lit, et la première modification demande la clé sans rien perdre
-  await p.evaluate(() => localStorage.setItem('offres:cle', 'null')); await p.reload(); await total('1'); await p.click('#onglet-relancer');
+  await p.evaluate(() => localStorage.setItem('offres:cle', 'null')); await p.reload(); await total('1'); await p.click('[data-f=relancer]');
   await p.click('text=+30 jours'); await p.getByText('colle aussi ta clé').waitFor(); assert.equal(git.ecritures, 0);
   await p.fill('#cle', 'bonne'); await p.click('#connecter'); await attendre(() => git.d.offres.a.relance === jour(30), 'envoyée une fois la clé donnée');
-  git.d.offres.a.relance = ''; git.sha = 50; await p.reload(); await total('1'); await p.click('#onglet-relancer');
+  git.d.offres.a.relance = ''; git.sha = 50; await p.reload(); await total('1'); await p.click('[data-f=relancer]');
 
-  await total('1'); assert.deepEqual(await titres('relancer'), ['Évoli ★']);
-  await p.click('#vue-relancer .actives'); await total('2'); assert.equal(await p.locator('.disparue').first().innerText(), 'Annonce disparue');
-  await p.click('#vue-relancer .actives'); await total('1');
-  assert.match(await p.locator('#liste-relancer .prix').innerText(), /Affiché\s*90,5 €/);
+  await total('1'); assert.deepEqual(await titres('toutes'), ['Évoli ★']);
+  await p.click('#actives'); await total('2'); assert.equal(await p.locator('.disparue').first().innerText(), 'Annonce disparue');
+  await p.click('#actives'); await total('1');
+  assert.match(await p.locator('#liste-toutes .prix').innerText(), /Affiché\s*90,5 €/); assert.match(await p.locator('.annonce').innerText(), /90,5 €/); assert.match(await p.locator('#nombre').innerText(), /^1 offre sans nouvelles depuis 15 jours ou plus, 1 annonce disparue masquée/);
 
   // +30 jours, puis annuler, puis encore, pendant qu'un mail modifie le fichier de son côté
-  await p.click('text=+30 jours'); assert.deepEqual(await titres('relancer'), []);
+  await p.click('text=+30 jours'); assert.deepEqual(await titres('toutes'), []);
   await p.click('#msg button'); await attendre(() => git.d.offres.a.relance === '', 'annulation envoyée');
   git.sha = 90; git.d.offres.b.statut = 'acceptée'; git.d.offres.n = o('Nouveau par mail', 'refusée', jour(0));
   await p.click('text=+30 jours'); await attendre(() => git.d.offres.a.relance === jour(30), 'relance envoyée');
   assert.equal(git.d.offres.b.statut, 'acceptée'); assert(git.d.offres.n, 'le mail arrivé entre-temps est gardé'); assert.deepEqual(git.d.ventes, ['À moi']);
 
-  await p.click('#onglet-toutes'); await p.click('text=Toutes');
+  await p.click('#filtres >> text=Toutes');
   assert.equal((await titres('toutes')).length, 5); assert.equal(await p.locator('a[href^="javascript"]').count(), 0);
   await p.fill('#q', 'évoli'); assert.deepEqual(await titres('toutes'), ['Évoli ★']);
 
@@ -85,19 +85,19 @@ const git = { sha: 1, ko: 0, ecritures: 0, d: { le: '2026-12-30T18:55:56Z', vent
   await p.click('#onglet-ajout'); await p.fill('#lien', 'Regarde ! https://www.vinted.fr/items/77-dracaufeu-4-102?referrer=x');
   assert.equal(await p.inputValue('#lien'), 'https://www.vinted.fr/items/77'); assert.equal(await p.inputValue('#article'), 'dracaufeu 4 102');
   await p.click('text=Enregistrer'); await p.getByText('elle partira toute seule').waitFor();
-  await p.reload(); await p.click('#onglet-toutes'); assert((await titres('toutes')).includes('dracaufeu 4 102'), 'gardée sur le téléphone');
+  await p.reload(); assert((await titres('toutes')).includes('dracaufeu 4 102'), 'gardée sur le téléphone');
   const n = git.ecritures; git.ko = 0; await p.reload(); await attendre(() => git.ecritures > n, 'envoyée');
   const ajout = Object.values(git.d.offres).find(x => x.lien.endsWith('/77'));
   assert.equal(ajout.statut, 'en attente'); assert.equal(ajout.prix, null); assert.equal(ajout.mail, '');
 
   // Trier : par défaut la dernière reçue d'abord, même à date égale
-  await p.click('#onglet-toutes'); await p.click('#filtres >> text=Toutes');
+  await p.click('#filtres >> text=Toutes');
   git.d.offres.n.mail = 'ff'; git.d.offres.m = o('Encore après', 'refusée', jour(0), { mail: 'ff1' }); git.sha += 9; await p.reload(); await p.click('#filtres >> text=Toutes');
   await p.locator('text=Encore après').waitFor(); assert.deepEqual((await titres('toutes')).slice(0, 3), ['dracaufeu 4 102', 'Encore après', 'Nouveau par mail']);
-  await p.selectOption('#tri-toutes', 'plus'); assert.deepEqual((await titres('toutes')).slice(0, 2), ['Mew', 'Évoli ★']);
-  await p.selectOption('#tri-toutes', 'moins'); assert.deepEqual((await titres('toutes')).slice(0, 2), ['Évoli ★', 'Mew']);
-  await p.selectOption('#tri-toutes', 'anciennes'); assert.equal((await titres('toutes'))[0], 'Raichu');
-  await p.reload(); await p.click('#onglet-toutes'); assert.equal(await p.inputValue('#tri-toutes'), 'anciennes');
+  await p.selectOption('#tri', 'plus'); assert.deepEqual((await titres('toutes')).slice(0, 2), ['Mew', 'Évoli ★']);
+  await p.selectOption('#tri', 'moins'); assert.deepEqual((await titres('toutes')).slice(0, 2), ['Évoli ★', 'Mew']);
+  await p.selectOption('#tri', 'anciennes'); assert.equal((await titres('toutes'))[0], 'Raichu');
+  await p.reload(); assert.equal(await p.inputValue('#tri'), 'anciennes');
 
   // Supprimer, annuler, supprimer pour de bon
   const supprimer = async () => { await p.fill('#q', 'évoli'); await p.click('#liste-toutes >> text=Modifier'); await p.click('#supprimer'); await p.locator('#fiche').waitFor({ state: 'hidden' }); await attendre(() => !git.d.offres.a, 'supprimée'); };

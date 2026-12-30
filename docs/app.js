@@ -12,8 +12,9 @@ const el = (balise, props = {}, ...enfants) => { const e = Object.assign(documen
 const jour = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, 0)}-${String(d.getDate()).padStart(2, 0)}`;
 const plus = (s, n) => { const [a, m, j] = s.split('-').map(Number); return jour(new Date(a, m - 1, j + n)); };
 const joli = s => { const [a, m, j] = s.split('-').map(Number), d = new Date(a, m - 1, j); return d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: Math.abs(d - Date.now()) < 300 * 864e5 ? undefined : 'numeric' }); };
-// Une date choisie à la main vaut jusqu'à une réponse plus récente qu'elle ; sinon 30 jours après la dernière réponse
-const relance = o => o.relance && o.relance >= o.evt ? o.relance : RELANCES.includes(o.statut) ? plus(o.evt, 30) : '';
+// Une date choisie à la main vaut jusqu'à une réponse plus récente qu'elle ; sinon DELAI jours après la dernière réponse
+const DELAI = 15;
+const relance = o => o.relance && o.relance >= o.evt ? o.relance : RELANCES.includes(o.statut) ? plus(o.evt, DELAI) : '';
 const ouverte = o => OUVERTS.includes(o.statut);
 const due = o => ouverte(o) && !!relance(o) && relance(o) <= jour();
 const euros = n => n.toLocaleString('fr-FR', { maximumFractionDigits: 2 }) + ' €';
@@ -127,26 +128,25 @@ new ResizeObserver(() => placer('0s')).observe($('filtres'));
 let actives = true;
 const disparue = o => ouverte(o) && !!o.disparue; // adresse testée chaque matin par sync.py
 const visible = o => !actives || !disparue(o);
-for (const b of document.querySelectorAll('.actives')) b.onclick = () => {
-  actives = !actives;
-  for (const x of document.querySelectorAll('.actives')) x.ariaPressed = actives;
+$('actives').onclick = () => {
+  $('actives').ariaPressed = actives = !actives;
   dessiner();
 };
 let filtre = 'cours';
-const FILTRES = { cours: ouverte, achetees: o => o.statut === 'achetée', toutes: () => true };
+const FILTRES = { cours: ouverte, relancer: due, achetees: o => o.statut === 'achetée', toutes: () => true };
 // Sur l'étiquette, le prix le plus bas du vendeur ; à défaut, ton offre
 const lesMontants = o => [...[['Contre-offre', o.contre], ['Affiché', o.prix]].sort((a, b) => a[1] - b[1]), ['Ton offre', o.offre]].filter(m => m[1] != null);
 function ligne([id, o]) {
-  const montants = lesMontants(o), r = ouverte(o) && relance(o), photo = photoSure(o.photo), cible = lienSur(o.conv) ? o.conv + '?login=true&source=email&t=in&type=conversation' : lienSur(o.lien); // comme dans les mails
+  const montants = lesMontants(o), autres = montants.slice(1).filter(([n]) => n !== 'Affiché'), r = ouverte(o) && relance(o), photo = photoSure(o.photo), cible = lienSur(o.conv) ? o.conv + '?login=true&source=email&t=in&type=conversation' : lienSur(o.lien); // comme dans les mails
   // Toucher la photo ou le nom ouvre la conversation Vinted ; à défaut l'annonce, à défaut la fiche
   const versVinted = (classe, ...enfants) => cible ? el('a', { className: classe, href: cible, target: '_blank', rel: 'noopener' }, ...enfants) : el('button', { className: classe, onclick: () => ouvrir(id) }, ...enfants);
   const mini = versVinted(disparue(o) ? 'mini disparue' : 'mini', ...disparue(o) ? ['Annonce disparue'] : photo ? [el('img', { src: photo, alt: '', loading: 'lazy', onerror: e => e.target.remove() })] : []);
   mini.tabIndex = -1; mini.ariaHidden = 'true'; // même lien que le nom, juste à côté
   return el('li', { className: 'ligne' },
-    mini,
+    el('div', { className: 'gauche' }, mini, o.prix != null ? el('span', { className: 'annonce' }, 'Affiché ', el('b', { textContent: euros(o.prix) })) : ''),
     versVinted('nom', el('b', { textContent: o.article }),
       el('span', { className: 'doux petit' }, el('span', { className: 'etat ' + o.statut.split(' ').pop(), textContent: o.statut }), [o.vendeur, joli(o.evt)].filter(Boolean).join(' · ')),
-      ...montants.length > 1 ? [el('span', { className: 'doux petit', textContent: montants.slice(1).map(([n, v]) => n + ' ' + euros(v)).join(' · ') })] : [],
+      ...autres.length ? [el('span', { className: 'doux petit', textContent: autres.map(([n, v]) => n + ' ' + euros(v)).join(' · ') })] : [],
       ...o.note ? [el('span', { className: 'doux petit', textContent: o.note })] : []),
     montants.length ? el('div', { className: 'prix' }, el('span', { textContent: montants[0][0] }), euros(montants[0][1])) : '',
     el('div', { className: 'bas-ligne' },
@@ -155,48 +155,39 @@ function ligne([id, o]) {
       r ? el('span', { className: 'petit ' + (due(o) ? 'due' : 'doux'), textContent: (due(o) ? 'Depuis le ' : 'Relance le ') + joli(r) }) : ''));
 }
 const TRIS = { anciennes: 'Plus anciennes', recentes: 'Plus récentes', moins: 'Moins chères', plus: 'Plus chères' };
-const tri = reprendre('tri', { relancer: 'anciennes', toutes: 'recentes' });
-for (const vue in tri) {
-  const s = $('tri-' + vue);
-  s.append(...Object.entries(TRIS).map(([value, textContent]) => el('option', { value, textContent })));
-  s.value = tri[vue];
-  s.onchange = () => { tri[vue] = s.value; garder('tri', tri); dessiner(); };
-}
-function trier(vue, date) {
-  const t = tri[vue], sens = t === 'recentes' || t === 'plus' ? -1 : 1, prix = o => lesMontants(o)[0]?.[1];
+let tri = reprendre('tri', '');
+if (!TRIS[tri]) tri = 'recentes';
+$('tri').append(...Object.entries(TRIS).map(([value, textContent]) => el('option', { value, textContent })));
+$('tri').value = tri;
+$('tri').onchange = () => { tri = $('tri').value; garder('tri', tri); dessiner(); };
+function trier([, a], [, b]) {
+  const sens = tri === 'recentes' || tri === 'plus' ? -1 : 1, prix = o => lesMontants(o)[0]?.[1];
   // Le même jour, l'identifiant du mail donne l'ordre d'arrivée ; une offre ajoutée à la main passe pour la dernière
-  if (t === 'anciennes' || t === 'recentes') return ([, a], [, b]) => sens * (date(a).localeCompare(date(b)) || (a.mail || 'z').localeCompare(b.mail || 'z'));
-  return ([, a], [, b]) => (prix(a) == null) - (prix(b) == null) || sens * (prix(a) - prix(b)) || 0; // sans montant : à la fin
+  if (tri === 'anciennes' || tri === 'recentes') return sens * (a.evt.localeCompare(b.evt) || (a.mail || 'z').localeCompare(b.mail || 'z'));
+  return (prix(a) == null) - (prix(b) == null) || sens * (prix(a) - prix(b)) || 0; // sans montant : à la fin
 }
 function dessiner() {
-  const L = Object.entries(donnees.offres), V = L.filter(([, o]) => visible(o)), D = V.filter(([, o]) => due(o)).sort(trier('relancer', relance));
-  $('total').textContent = $('nb').textContent = D.length; $('nb').hidden = !D.length;
-  $('compte').textContent = `sans nouvelles depuis 30 jours ou plus, sur ${V.filter(([, o]) => ouverte(o)).length} en cours`;
+  const L = Object.entries(donnees.offres), V = L.filter(([, o]) => visible(o));
+  $('nb').textContent = V.filter(([, o]) => due(o)).length; $('nb').hidden = $('nb').textContent === '0';
   const lu = new Date(donnees.le);
   $('lu').textContent = isNaN(lu) ? '' : 'Dernier mail Vinted lu : ' + lu.toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-  $('liste-relancer').replaceChildren(...D.map(ligne));
-  $('rien').hidden = !!D.length || !L.length;
-  const suite = V.filter(([, o]) => ouverte(o) && relance(o)).map(([, o]) => relance(o)).sort()[0];
-  $('prochaine').textContent = suite ? 'Prochaine relance le ' + joli(suite) + '.' : '';
   const q = $('q').value.trim().toLowerCase();
   const F = L.filter(([, o]) => q ? (o.article + ' ' + o.vendeur).toLowerCase().includes(q) : FILTRES[filtre](o)); // la recherche trouve aussi les disparues
-  const T = F.filter(([, o]) => q || visible(o)).sort(trier('toutes', o => o.evt));
-  const cachees = F.length - T.length;
-  $('nombre').textContent = T.length ? `${T.length} offre${T.length > 1 ? 's' : ''}` + (cachees ? `, ${cachees} annonce${cachees > 1 ? 's' : ''} disparue${cachees > 1 ? 's' : ''} masquée${cachees > 1 ? 's' : ''}` : '') : q ? 'Aucune carte ne correspond.' : 'Aucune offre ici.';
+  const T = F.filter(([, o]) => q || visible(o)).sort(trier);
+  const cachees = F.length - T.length, s = n => n > 1 ? 's' : '', suite = V.filter(([, o]) => ouverte(o)).map(([, o]) => relance(o)).filter(Boolean).sort()[0];
+  $('nombre').textContent = (T.length ? `${T.length} offre${s(T.length)}` + (filtre === 'relancer' && !q ? ` sans nouvelles depuis ${DELAI} jours ou plus` : '')
+    : q ? 'Aucune carte ne correspond' : filtre === 'relancer' ? 'Rien à relancer' + (suite > jour() ? ' avant le ' + joli(suite) : '') : 'Aucune offre ici')
+    + (cachees ? `, ${cachees} annonce${s(cachees)} disparue${s(cachees)} masquée${s(cachees)}` : '') + '.';
   $('liste-toutes').replaceChildren(...T.map(ligne));
 }
-function onglet(nom) {
-  for (const v of ['relancer', 'toutes']) { $('vue-' + v).hidden = v !== nom; $('onglet-' + v).ariaCurrent = v === nom ? 'page' : null; }
-  scrollTo(0, 0);
-}
-$('onglet-relancer').onclick = () => onglet('relancer');
-$('onglet-toutes').onclick = () => onglet('toutes');
+$('onglet-toutes').onclick = () => scrollTo(0, 0);
 $('onglet-ajout').onclick = () => ouvrir();
 $('q').oninput = dessiner;
 $('effacer').onclick = () => { $('q').value = ''; dessiner(); $('q').focus(); };
 $('filtres').onclick = e => {
-  if (!e.target.dataset.f) return;
-  filtre = e.target.dataset.f; $('q').value = '';
+  const f = e.target.closest('[data-f]')?.dataset.f;
+  if (!f) return;
+  filtre = f; $('q').value = '';
   for (const b of $('filtres').children) b.ariaPressed = b.dataset.f === filtre;
   placer('.32s'); dessiner();
 };
