@@ -25,7 +25,7 @@ jobs:
           MOT_DE_PASSE: ${{ secrets.MOT_DE_PASSE }}
         run: |
           : "${GMAIL_USER:?secret GMAIL_USER manquant}" "${GMAIL_APP_PASSWORD:?secret GMAIL_APP_PASSWORD manquant}" "${MOT_DE_PASSE:?secret MOT_DE_PASSE manquant}"
-          python3 sync.py
+          python3 essai.py
       - name: Enregistrer les changements
         # shortcut: si la page écrit pendant cette minute-là, le push échoue et le passage suivant reprend au même mail
         run: |
