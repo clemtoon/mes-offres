@@ -127,6 +127,11 @@ def test_annonces_disparues():
         sync.verifie(d, rep(codes), 0, 3)
     assert vus[-1] == u + '1' and 'teste' not in d['offres']['4']  # premier refus : on arrête
 
+def test_achat_sans_offre():
+    d, r = joue({'a': fiche('Mew', 'v', 'refusée')}, [(1, recu('autre', 'Kapoera promo 37', '77,50 €'))])
+    assert d['offres']['a']['statut'] == 'refusée' and r['changements'] == 1
+    assert {k: d['offres']['1'][k] for k in ('article', 'vendeur', 'prix', 'statut', 'evt', 'note')} == dict(article='Kapoera promo 37', vendeur='autre', prix=77.5, statut='achetée', evt='2026-12-30', note='payée 77.5')
+
 def test_remboursement_et_rien_de_neuf():
     achat = {'a': fiche('Kicklee 7/62 Holo', 'vendeur_b', 'achetée')}
     d, _ = joue(achat, [(1, mail('La commande "scarabrute 9/64 holo, Kicklee  7/62 Holographique" a été remboursée !', 'Le paiement que tu as fait à <b>vendeur_b</b> a été annulé.'))])

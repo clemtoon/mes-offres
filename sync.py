@@ -121,6 +121,9 @@ def appliquer(data, ev):
             o.update(statut='achetée' if achat else 'remboursée', evt=evt)
             if achat:
                 noter(o, f"payée {ev['montant']:g}" + (' en lot' if len(L) > 1 else ''))
+        if achat and not L:  # achetée sans offre suivie
+            offres[ev['mail']] = dict(article=ev['article'], vendeur=ev['vendeur'], evt=evt, offre=None, contre=None, prix=ev['montant'], statut='achetée', mail=ev['mail'], note=f"payée {ev['montant']:g}")
+            return True
         return bool(L)
     o = trouve(offres, ev)
     if ev['type'] == 'baisse':
