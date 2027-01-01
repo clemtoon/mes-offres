@@ -2,7 +2,7 @@ name: Lire les mails Vinted
 
 on:
   schedule:
-    - cron: '17 * * * *'  # toutes les heures ; GitHub saute ou retarde parfois un passage, le suivant rattrape
+    - cron: '7,22,37,52 * * * *'  # GitHub saute beaucoup de passages : quatre créneaux par heure pour en garder assez
   workflow_dispatch:
 
 permissions:
