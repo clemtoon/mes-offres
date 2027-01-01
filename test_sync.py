@@ -120,7 +120,9 @@ def test_annonces_disparues():
     assert vus[4:] == [u + '3', u + '1', u + '2']  # photo disparue d'abord, achetée et sans lien jamais, 3 au plus
     assert [d['offres'][n]['prix'] for n in '1234'] == [None, 128.99, None, None]
     assert d['offres']['3']['disparue'] and 'teste' not in d['offres']['1'] and not d['offres']['2']['disparue']
+    assert sync.verifie(d, rep(codes), 0, 3) == 1 and not vus  # une fois par jour, même si le script passe toutes les heures
     codes[u + '1'] = 403
+    del d['verifie']
     with contextlib.redirect_stdout(None):  # sinon GitHub prendrait l'avertissement pour un vrai
         sync.verifie(d, rep(codes), 0, 3)
     assert vus[-1] == u + '1' and 'teste' not in d['offres']['4']  # premier refus : on arrête

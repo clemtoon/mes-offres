@@ -2,7 +2,7 @@ name: Lire les mails Vinted
 
 on:
   schedule:
-    - cron: '39 5 * * *'  # UTC : 6h39 à Paris l'hiver, 7h39 l'été
+    - cron: '17 * * * *'  # toutes les heures ; GitHub saute ou retarde parfois un passage, le suivant rattrape
   workflow_dispatch:
 
 permissions:

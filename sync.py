@@ -256,8 +256,12 @@ def reponse(url):
 
 def verifie(data, reponse=reponse, pause=4, maxi=8):
     """Marque les offres en cours dont l'annonce n'existe plus, et relève le prix affiché des autres.
-    Vinted refuse au-delà d'une quinzaine de demandes : quelques-unes par jour, et on arrête s'il dit non."""
+    Vinted refuse au-delà d'une quinzaine de demandes : un seul passage de quelques annonces par jour, et on arrête s'il dit non."""
     jour = dt.date.today()
+    disparues = lambda: sum(o.get('disparue', False) for o in data['offres'].values())
+    if data.get('verifie') == jour.isoformat():
+        return disparues()
+    data['verifie'] = jour.isoformat()
     semaine = (jour - dt.timedelta(days=7)).isoformat()
     def rang(o):  # d'abord celles dont la photo a disparu, puis les moins récemment testées, sans prix et plus vieilles offres devant ; les disparues en dernier
         suspecte = not o.get('disparue') and o.get('teste', '') < semaine and o.get('photo') and reponse(o['photo'])[0] in (404, 410)
@@ -279,7 +283,7 @@ def verifie(data, reponse=reponse, pause=4, maxi=8):
                 o['prix'] = prix
         time.sleep(pause)
     print(f'{vues} annonces ouvertes, {lus} prix lus')
-    return sum(o.get('disparue', False) for o in data['offres'].values())
+    return disparues()
 
 if __name__ == '__main__':
     data = charge()
