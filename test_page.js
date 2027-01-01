@@ -101,7 +101,7 @@ const git = { sha: 1, ko: 0, ecritures: 0, d: { le: '2026-12-30T18:55:56Z', vent
 
   // Supprimer, annuler, supprimer pour de bon
   const supprimer = async () => { await p.fill('#q', 'évoli'); await p.click('#liste-toutes >> text=Modifier'); await p.click('#supprimer'); await p.locator('#fiche').waitFor({ state: 'hidden' }); await attendre(() => !git.d.offres.a, 'supprimée'); };
-  await supprimer(); assert.deepEqual(git.d.ignorees, ['https://www.vinted.fr/items/42']);
+  await supprimer(); assert.deepEqual(git.d.ignorees, ['https://www.vinted.fr/items/42', 'https://www.vinted.fr/inbox/01-a']);
   await p.click('#msg button'); await attendre(() => git.d.offres.a, 'annulée'); assert.equal(git.d.offres.a.offre, 65.5); assert.deepEqual(git.d.ignorees, []);
   await supprimer(); await p.fill('#q', ''); assert(!(await titres('toutes')).includes('Évoli ★'));
 

@@ -3,7 +3,7 @@
 Les cartes Pokémon sur lesquelles j'ai fait une offre, pour les relancer plus tard.
 
 - `offres.chiffre` : les offres, chiffrées (AES-256, clé tirée du mot de passe par PBKDF2). Sans le mot de passe, rien n'est lisible ni récupérable. Dedans, `le` est la date du dernier mail Vinted pris en compte ; chaque offre porte l'identifiant du mail Gmail d'où elle vient.
-- `sync.py` : lit les mails Vinted dans Gmail (lecture seule, corbeille comprise) et met à jour `offres.chiffre`, liens et photos des annonces compris. Il teste aussi l'adresse de 8 annonces en cours par jour, les plus suspectes d'abord, marque celles qui n'existent plus (`disparue`) et relève le prix affiché des autres. Il lui faut `GMAIL_USER`, `GMAIL_APP_PASSWORD`, `MOT_DE_PASSE` et le paquet `cryptography`.
+- `sync.py` : lit les mails Vinted dans Gmail (lecture seule, corbeille comprise) et met à jour `offres.chiffre`, liens et photos des annonces compris. Un message d'un vendeur crée aussi une offre, à compléter. Il teste aussi l'adresse de 8 annonces en cours par jour, les plus suspectes d'abord, marque celles qui n'existent plus (`disparue`) et relève le prix affiché des autres. Il lui faut `GMAIL_USER`, `GMAIL_APP_PASSWORD`, `MOT_DE_PASSE` et le paquet `cryptography`.
 - `.github/workflows/sync.yml` : lance `sync.py` toutes les heures (GitHub peut prendre du retard) et enregistre le résultat. Les trois valeurs sont dans les secrets du dépôt. Lancement manuel depuis l'onglet Actions.
 - `test_sync.py` : `python3 test_sync.py`, sans réseau.
 - `docs/` : la page pour téléphone, interface reprise de `listing-cartes`. Elle lit et modifie `offres.chiffre` avec le mot de passe, et une clé GitHub pour les modifications ; les deux restent sur le téléphone.

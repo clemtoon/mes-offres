@@ -5,6 +5,7 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 FICHIER = 'offres.chiffre'
 P = r'(€ ?\d[\d .,]*|\d[\d .,]*€)'
+MESSAGE = 'message du vendeur, offre à compléter'
 FINIES = ('achetée', 'vendue', 'abandonnée', 'remboursée')
 
 
@@ -68,6 +69,11 @@ def lire(sujet, t):
     if m := re.match(f'(.+) coûte désormais {P}', sujet):
         v, = cherche(r'(\S+) a baissé le prix')
         return dict(type='baisse', vendeur=v, article=m[1], prix=montant(m[2]))
+    if sujet.startswith('Nouveau message à propos'):  # le mail ne donne pas le contenu du message
+        v, = cherche(r"(\S+) vient de t'envoyer un message")
+        if m := re.search(r'à propos de ce lot de \d+ articles ?: ?• (.+?) Voir le message', t):
+            return dict(type='message', vendeur=v, article=m[1].replace(' • ', ' + '))
+        return dict(type='message', vendeur=v, article=re.sub('^Nouveau message à propos de ', '', sujet))
     if m := re.match(r'Ton article (.+) a été marqué comme favori', sujet):
         return dict(type='vente', article=m[1])
     if sujet.startswith("Ton article s'est vendu"):
@@ -126,6 +132,13 @@ def appliquer(data, ev):
             return True
         return bool(L)
     o = trouve(offres, ev)
+    if ev['type'] == 'message':  # un vendeur m'écrit : sans doute une offre à laquelle il n'a pas répondu
+        connues = {*data.get('ignorees', []), *(x.get('conv') for x in offres.values())}
+        if o or ev.get('conv') in connues or ev.get('lien') in connues:
+            return False
+        offres[ev['mail']] = dict(article=ev['article'], vendeur=ev['vendeur'], evt=evt, offre=None, contre=None, prix=None, statut='en attente', mail=ev['mail'],
+                                  note=MESSAGE, **{k: ev.get(k, '') for k in ('lien', 'conv', 'photo')})
+        return True
     if ev['type'] == 'baisse':
         if not o or o['statut'] in FINIES:
             return False
@@ -144,6 +157,8 @@ def appliquer(data, ev):
         o = offres[ev['mail']] = dict(article=ev['article'], vendeur=ev['vendeur'], evt=evt, offre=None, contre=None, prix=None, statut='', mail='', note='')
     o.update({k: ev[k] for k in ('statut', 'offre', 'contre', 'prix', 'mail') if k in ev}, evt=evt, vendeur=o['vendeur'] or ev['vendeur'])
     o.update({k: ev[k] for k in ('conv', 'photo') if ev.get(k)})
+    if o.get('note') == MESSAGE:
+        o['note'] = ''
     if ev.get('lien') and not o.get('lien'):
         o['lien'] = ev['lien']
     return True
@@ -203,6 +218,17 @@ def enregistre(d):
     with open(FICHIER, 'wb') as f:
         f.write(b)
 
+def deja_achete(gmail, ev):
+    vendeur = re.sub(r'[^\w.-]', '', ev['vendeur'])
+    for _, _, msg in gmail.cherche('X-GM-RAW', f'"from:no-reply@vinted.fr subject:commande {vendeur}"'):
+        try:
+            a = lire(msg['subject'] or '', texte(corps(msg))) or {}
+        except ValueError:
+            continue
+        if a.get('type') == 'reçu' and a['vendeur'] == ev['vendeur'] and proche(ev['article'], a['article']) >= .5:
+            return True
+    return False
+
 def synchronise(gmail, data):
     # D'abord les liens et photos manquants : les liens rendent le rapprochement des nouveaux mails plus sûr.
     recuperes = 0
@@ -230,6 +256,8 @@ def synchronise(gmail, data):
         except ValueError:
             inconnus.append(mail)
             continue
+        if ev and ev['type'] == 'message' and ('TO-BUYER' not in h or deja_achete(gmail, ev)):
+            continue  # un acheteur de mes articles, ou le vendeur d'une carte déjà payée
         if ev:
             change += appliquer(data, dict(ev, mail=mail, date=quand, **liens(h)))
     if M:

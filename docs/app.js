@@ -34,13 +34,13 @@ async function github(options) {
   return r.json();
 }
 function appliquer([id, champs]) {
-  const avant = donnees.offres[id], lien = (champs ?? avant)?.lien;
+  const avant = donnees.offres[id], { lien, conv } = champs ?? avant ?? {}, adresses = [lien, conv].filter(Boolean);
   if (!champs) {
     delete donnees.offres[id];
-    if (lien) donnees.ignorees = [...new Set([...donnees.ignorees ?? [], lien])]; // sync.py ne la fera pas revenir pour une simple contre-offre
+    donnees.ignorees = [...new Set([...donnees.ignorees ?? [], ...adresses])]; // sync.py ne la fera pas revenir pour une simple contre-offre ou un message
   } else if (avant || champs.article) { // sinon, supprimée entre-temps depuis un autre appareil
     donnees.offres[id] = { ...avant, ...champs };
-    if (!avant && donnees.ignorees) donnees.ignorees = donnees.ignorees.filter(l => l !== lien);
+    if (!avant && donnees.ignorees) donnees.ignorees = donnees.ignorees.filter(a => !adresses.includes(a));
   }
 }
 // Même format que charge() et enregistre() dans sync.py : sel (16 octets), iv (12), JSON en AES-GCM

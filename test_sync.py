@@ -10,12 +10,12 @@ def url(u):
 photo = lambda i: f'https://images1.vinted.net/t/x/150x210/{i}.jpeg?s=ab'
 CONV = 'https://www.vinted.fr/inbox/01a2-b'
 
-def mail(sujet, corps, item=None):
+def mail(sujet, corps, item=None, conv='01a2-b'):
     m = EmailMessage()
     m['Subject'], m['From'] = sujet, 'no-reply@vinted.fr'
     a = f'<a href="{url(f"https://www.vinted.fr/e/item?id={item}")}"><img src="{photo(item)}" alt="Fotografia"/></a>' if item else ''
     m.set_content(f'<html><head><title>E-mail Vinted</title><style>p{{}}</style></head><body><a href="{url("https://www.vinted.fr")}"></a>{corps}{a}'
-                  f'<a href="{url("https://www.vinted.fr/inbox/01a2-b?l=email")}">Répondre</a></body></html>', subtype='html')
+                  f'<a href="{url(f"https://www.vinted.fr/inbox/{conv}?l=email")}">Répondre</a></body></html>', subtype='html')
     return m.as_bytes()
 
 contre = lambda v, x, n, p, i: mail(f'Nouvelle offre pour {x}', f'<p>moi75,</p><p>{v} te propose d’acheter {x} à un prix plus bas.</p><p>Nouvelle offre :</p><div>{n} au lieu de {p}</div>', i)
@@ -126,6 +126,20 @@ def test_annonces_disparues():
     with contextlib.redirect_stdout(None):  # sinon GitHub prendrait l'avertissement pour un vrai
         sync.verifie(d, rep(codes), 0, 3)
     assert vus[-1] == u + '1' and 'teste' not in d['offres']['4']  # premier refus : on arrête
+
+def test_message():
+    def message(v, x, conv, role='BUYER'):
+        return mail(f'Nouveau message à propos de {x}', f'<img src="https://core.vinted.com/t?email_code=NEW-MSG-TO-{role}"/><p>{v} vient de t&#39;envoyer un message à propos de l&#39;article {x}.</p>', conv=conv)
+    lot = mail("Nouveau message à propos d'un lot de 2 articles", '<img src="https://core.vinted.com/t?email_code=NEW-MSG-BUNDLE-TO-BUYER"/><p>v3 vient de t&#39;envoyer un message à propos de ce lot de 2 articles : <br/>• Raikou 13/64<br/>• Suicune 14/64<br/></p><a>Voir le message</a>', 9, conv='c3')
+    d = {'le': J0.isoformat(), 'ignorees': ['https://www.vinted.fr/inbox/c5'], 'offres': {'a': fiche('Mew', 'v1', 'refusée', lien='https://www.vinted.fr/items/1')}}
+    L = [message('v1', 'Mew', 'c1'), message('v2', 'Voltali holo 4/64', 'c2'), message('v2', 'Voltali holo 4/64', 'c2'), lot, message('acheteur', 'Dracaufeu', 'c4', 'SELLER'),
+         message('v5', 'Supprimée', 'c5'), recu('v6', 'Celebi 3/64', '75,00 €'), message('v6', 'Celebi 3/64', 'c6'), refus('v2', 'Voltali holo 4/64', '40 €', 7)]
+    FauxIMAP.boites = {'"[Gmail]/Corbeille"': [(77, J0 - dt.timedelta(days=9), recu('v8', 'Aquali 12/64', '9,00 €'))],
+                       '"[Gmail]/Tous les messages"': [(i + 1, J0 + dt.timedelta(hours=i + 1), m) for i, m in enumerate(L + [message('v8', 'Aquali 12/64', 'c8')])]}
+    sync.synchronise(sync.Gmail('x', 'abcdefgh'), d)
+    o = d['offres']
+    assert {k: (x['article'], x['vendeur'], x['statut']) for k, x in o.items()} == {'a': ('Mew', 'v1', 'refusée'), '2': ('Voltali holo 4/64', 'v2', 'refusée'), '4': ('Raikou 13/64 + Suicune 14/64', 'v3', 'en attente'), '7': ('Celebi 3/64', 'v6', 'achetée')}, o
+    assert o['4']['conv'] == 'https://www.vinted.fr/inbox/c3' and o['4']['photo'] == photo(9) and o['2']['offre'] == 40 and o['2']['note'] == '' and o['2']['lien'].endswith('/7')
 
 def test_achat_sans_offre():
     d, r = joue({'a': fiche('Mew', 'v', 'refusée')}, [(1, recu('autre', 'Kapoera promo 37', '77,50 €'))])
